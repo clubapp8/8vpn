@@ -6,7 +6,7 @@
 
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-7.8-brightgreen)
+![Version](https://img.shields.io/badge/version-8.8-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
@@ -25,6 +25,12 @@ Jetpack Compose, Material 3, dark by default, English and Persian (RTL).
 
 ## Features
 
+- **Firefox VPN** (new in 8.8): a fourth core next to Aether, Psiphon and Tor. Sign in with your own free Firefox Account (the app links to <https://accounts.mozilla.org>, <https://accounts.firefox.com> and a temporary mail, <https://boomlify.com>, for making one). Server: Auto, Fast or a country you choose. It runs alone (**Firefox**) or behind Aether (**Aether → Firefox**: Mozilla is reached through Aether, HTTP/2 is used then), with the same Auto / Fast / chosen-country server options.
+  - **Sign in with the browser**: if the sign-in form is refused (Mozilla's security check, a blocked network, a Google/Apple account) the app offers Mozilla's own sign-in page, inside the app; a button below the form opens it any time. The password never reaches the app.
+  - **Account management**: order (up/down), turn each account on or off, update its data, "use now" while connected, and the percent of data after which the next account takes over.
+  - **Daily usage chart** per account (or all together, 7 or 30 days), counted from the data left on each account. Light bars drawn on a plain Canvas.
+  - **Low-data alert**: a notification when an account passes the percent you choose (default 90%) and when the active account changes. The ongoing notification also shows the data left.
+  - **Backup and restore** of the accounts between devices: saved with the system file picker and locked with a password you choose (AES-256-GCM).
 - **Two modes**: VPN (the whole device goes through the tunnel) or Proxy-only (a local SOCKS5 and optional HTTP proxy). The VPN / Proxy choice and the route switcher live in **Settings**, so the home screen stays clean.
 - **Route switcher**: Aether, Aether → Psiphon, Aether → Tor, Psiphon only, Tor only, and the reverse routes (Psiphon → MASQUE, Tor → MASQUE).
   Aether protocols: MASQUE, WireGuard, WARP-in-MASQUE (Gool), WARP-in-WARP (Gool classic) and MASQUE-in-MASQUE. Psiphon has region and mode selection, Tor has bridge options including **custom bridges** (obfs4 and webtunnel lines in a fixed-size scrollable box, with a button to get bridges from the Telegram bot @GetBridgesBot and paste them).
@@ -39,6 +45,7 @@ Jetpack Compose, Material 3, dark by default, English and Persian (RTL).
 - **Live info**: ping, download/upload speed, link speed, exit IP with country flag, the reason of the last drop, and logs you can copy or share.
 - **Update check**: checks the latest GitHub release from the About screen. It never downloads or installs anything by itself.
 - **Collapsible settings**: General, Split tunneling, Core and protocol, Routing, Psiphon, Tor, Share SOCKS5 and HTTP, Advanced and Clear cache are separate sections, and a logs button sits at the top of Settings.
+- **Home-screen widget** (connect / disconnect, data left, 7-day mini chart) and a **long-press shortcut** on the app icon that connects or disconnects.
 - Quick Settings tile (toggle the VPN from the status bar), start on boot, battery-optimization shortcut, dynamic color (Android 12+), dark / light theme.
 - English and Persian UI with full RTL support.
 
@@ -77,13 +84,17 @@ Ports: SOCKS5 `1819` (configurable), Tor `1820`, Psiphon `1821`, optional HTTP `
 | **Psiphon** (psiphon-tunnel-core) | Censorship circumvention route | <https://github.com/Psiphon-Labs/psiphon-tunnel-core> | GPL-3.0 |
 | **Tor** | Onion routing route | <https://www.torproject.org> | BSD-3-Clause |
 | **Lyrebird** | Tor pluggable transports (obfs4, webtunnel) | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
+| **Firefox VPN core** (arman-vpn-client by armanlife, uses Mozilla's servers) | Firefox VPN route | <https://github.com/armanlife/arman-vpn-client> | GPL-3.0 |
 | **hev-socks5-tunnel** | Fallback TUN → SOCKS5 engine | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > Please check each upstream repository for its current license terms.
 
 ## Notes
 
+- Firefox VPN is an unofficial client. Firefox and Mozilla are trademarks of Mozilla; 8 VPN is not made or endorsed by Mozilla. Use only accounts you are allowed to use and follow Mozilla's terms.
+
 - Aether is AGPL-3.0, so this project is AGPL-3.0 too (see [LICENSE](LICENSE)).
+- The Firefox VPN core (arman-vpn-client by armanlife, GPL-3.0) is downloaded and built from upstream by the workflow; only its small runner (`fxcore/main.go`) is in this repository. It is credited in the app under Settings → Firefox VPN and About.
 - Aether's trademark policy asks derivative products to use their own name and branding, so the app is named **8 VPN** and the core is only credited.
 - The Psiphon region list is static; the real set depends on Psiphon's servers.
 - Custom Tor bridges only support obfs4, webtunnel and plain bridges; other transports are skipped.

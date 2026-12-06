@@ -12,8 +12,8 @@ android {
         applicationId = "app.vpn8"
         minSdk = 26
         targetSdk = 35
-        versionCode = 79
-        versionName = "7.8"
+        versionCode = 88
+        versionName = "8.8"
     }
 
     val ksPath = System.getenv("KEYSTORE_FILE")
@@ -88,6 +88,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // ProxyController: the browser sign-in page reaches Mozilla through the Firefox core's helper proxy.
+    implementation("androidx.webkit:webkit:1.12.1")
     // sing-box (libbox), built by the "libbox" job of the GitHub workflow into app/libs/libbox.aar.
     implementation(files("libs/libbox.aar"))
 }

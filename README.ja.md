@@ -6,7 +6,7 @@
 
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-7.8-brightgreen)
+![Version](https://img.shields.io/badge/version-8.8-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
@@ -77,6 +77,7 @@ Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / 
 | **Psiphon** (psiphon-tunnel-core) | 検閲回避ルート | <https://github.com/Psiphon-Labs/psiphon-tunnel-core> | GPL-3.0 |
 | **Tor** | オニオンルーティングのルート | <https://www.torproject.org> | BSD-3-Clause |
 | **Lyrebird** | Tor のプラガブルトランスポート（obfs4、webtunnel） | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
+| **Firefox VPN core** (arman-vpn-client by armanlife) | Firefox VPN ルート | <https://github.com/armanlife/arman-vpn-client> | GPL-3.0 |
 | **hev-socks5-tunnel** | フォールバック用の TUN → SOCKS5 エンジン | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > 最新のライセンス条件は、各上流リポジトリで確認してください。

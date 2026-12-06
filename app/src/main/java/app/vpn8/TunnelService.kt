@@ -41,7 +41,11 @@ class TunnelService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
     private var statsJob: Job? = null
-    private var core: CoreProcess? = null
+    private var core: CoreHandle? = null
+    /** Why a Firefox session cannot go on and must not be retried (no account, quota used up, ...). */
+    @Volatile private var fxFatal: String? = null
+    /** Firefox alone could not reach Mozilla in this session, so it now goes through Aether. */
+    @Volatile private var fxChained = false
     private var tun: ParcelFileDescriptor? = null
     private var hevOn = false
     private var t2sOn = false
@@ -69,15 +73,15 @@ class TunnelService : VpnService() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
         )
+        // Status, pause and the Firefox data left all change what the notification, the widget and the
+        // icon shortcut show: one collector redraws the three (StateFlow skips equal values).
         scope.launch {
-            Engine.status.collect { st ->
-                if (foreground) nm.notify(NOTIF_ID, notification(textFor(st)))
-            }
-        }
-        scope.launch {
-            Engine.paused.collect {
-                if (foreground) nm.notify(NOTIF_ID, notification(textFor(Engine.status.value)))
-            }
+            kotlinx.coroutines.flow.combine(Engine.status, Engine.paused, Engine.fxLeft, Engine.fxAccount) { _, _, _, _ -> 0 }
+                .collect {
+                    if (foreground) nm.notify(NOTIF_ID, notification(textFor(Engine.status.value)))
+                    VpnWidget.refresh(this@TunnelService)
+                    VpnShortcuts.update(this@TunnelService)
+                }
         }
     }
 
@@ -118,6 +122,7 @@ class TunnelService : VpnService() {
         Engine.status.value = Status(Phase.CONNECTING, 1)
         networkChanged = false
         psiSlot = 0
+        fxChained = false
         watchNetwork()
         job = scope.launch { run(s) }
     }
@@ -167,6 +172,7 @@ class TunnelService : VpnService() {
                 stopTunSide()
                 val c = core
                 core = null
+                Fx.session = null
                 c?.stop()
             }
             job?.join()
@@ -177,9 +183,12 @@ class TunnelService : VpnService() {
 
     private suspend fun finish(error: String?) {
         teardown()
+        Fx.refresh(this)
         Engine.resetLive()
         Engine.paused.value = false
         Engine.status.value = Status(Phase.IDLE, error = error)
+        VpnWidget.refresh(this)
+        VpnShortcuts.update(this)
         foreground = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -207,7 +216,8 @@ class TunnelService : VpnService() {
             add(s.socksPort)
             if (s.route.usesPsiphon && s.route != Route.PSIPHON_ONLY) add(PSIPHON_PORT)
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
-            if (s.httpActive) add(s.httpPort)
+            if (s.httpActive && !s.route.usesFirefox) add(s.httpPort)
+            if (s.route == Route.AETHER_FIREFOX || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
         val busy = withContext(Dispatchers.IO) { ports.firstOrNull { portOpen(it) } }
         if (busy != null) {
@@ -249,6 +259,7 @@ class TunnelService : VpnService() {
                 Engine.status.value = Status(Phase.CONNECTED)
                 Engine.log("Connected via ${s.activeLabel()}")
                 scope.launch { fetchExit(port) }
+                if (s.route.usesFirefox) scope.launch { pollFxQuota() }
                 val speedJob = scope.launch {
                     // Only measures and shows the speed. It no longer restarts the core: a restart
                     // in the middle of a user's download cuts that download.
@@ -291,9 +302,17 @@ class TunnelService : VpnService() {
                     s = s.copy(carrier = next)
                 }
             } else {
+                val fatal = fxFatal
+                if (fatal != null) {
+                    // Retrying cannot fix this (no account, used-up quota, ...): say so and stop.
+                    fxFatal = null
+                    stopCore()
+                    finish(fatal)
+                    return
+                }
                 failures++
                 Engine.lastReason.value = getString(R.string.reason_start, attempt)
-                if (s.route.usesPsiphon && core?.datastoreFailed == true) {
+                if (s.route.usesPsiphon && (core as? CoreProcess)?.datastoreFailed == true) {
                     psiSlot++
                     Engine.log("Psiphon could not open its data folder: the next attempt uses a fresh one")
                 }
@@ -322,6 +341,34 @@ class TunnelService : VpnService() {
         }
     }
 
+    /** Reads the active Firefox account's data left every half minute while the session runs. */
+    private suspend fun pollFxQuota() {
+        var round = 0
+        while (currentCoroutineContext().isActive) {
+            val c = Fx.session
+            if (c == null || !c.alive) return
+            val u = withContext(Dispatchers.IO) { c.status() }?.optJSONObject("active_account")?.optJSONObject("usage")
+            if (u != null) {
+                val t = fxQuotaText(u.optBoolean("unlimited"), u.optLong("limit_bytes"), u.optLong("remaining_bytes"), u.optString("reset_at").take(10).takeIf { !it.startsWith("0001") } ?: "")
+                if (t.isNotEmpty()) Engine.fxQuota.value = t
+            }
+            // Every account once a minute: the daily usage, the low-data alert and the account-changed notice.
+            if (round % 2 == 0) {
+                val list = withContext(Dispatchers.IO) { c.accountList() }?.accounts
+                if (list != null) {
+                    val st = SettingsStore.current
+                    withContext(Dispatchers.IO) { FxUsage.record(this@TunnelService, list, st.fxAlertPercent, notifySwitch = true) }
+                    list.firstOrNull { it.active }?.let { a ->
+                        Engine.fxAccount.value = a.email
+                        Engine.fxLeft.value = if (a.unlimited) getString(R.string.fx_unlimited) else if (a.limitBytes > 0) FxUsage.gb(a.remainingBytes) else null
+                    }
+                }
+            }
+            round++
+            delay(30_000)
+        }
+    }
+
     /** Waits (without burning connection attempts) until the phone has a real network again. */
     private suspend fun awaitNetwork() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
@@ -335,6 +382,36 @@ class TunnelService : VpnService() {
     // ------------------------------------------------------------------- core
 
     private suspend fun startCore(s: Settings, port: Int, fresh: Boolean): Boolean {
+        if (s.route == Route.FIREFOX) {
+            if (!fxChained) {
+                if (startFirefox(s, port)) return true
+                // Retrying cannot fix an account problem, and the person may have switched the fallback off.
+                if (fxFatal != null || !s.fxFallback) return false
+                Engine.log("Mozilla could not be reached directly: trying through Aether")
+                stopCore()
+                fxChained = true
+            }
+            if (startChained(s, port, fresh)) return true
+            // The direct way gets another chance on the next attempt.
+            if (fxFatal == null) fxChained = false
+            return false
+        }
+        if (s.route == Route.AETHER_FIREFOX) return startChained(s, port, fresh)
+        return startAether(s, port, fresh)
+    }
+
+    /** Aether first, on its own loopback port; the Firefox core then reaches Mozilla through it. */
+    private suspend fun startChained(s: Settings, port: Int, fresh: Boolean): Boolean {
+        val inner = s.copy(
+            route = Route.AETHER, socksPort = AETHER_FX_PORT,
+            socksShare = false, httpEnabled = false, httpShare = false
+        )
+        if (!startAether(inner, AETHER_FX_PORT, fresh)) return false
+        Engine.log("Aether is up, starting Firefox VPN behind it")
+        return startFirefox(s, port, upstream = "127.0.0.1:$AETHER_FX_PORT", parent = core)
+    }
+
+    private suspend fun startAether(s: Settings, port: Int, fresh: Boolean): Boolean {
         withContext(Dispatchers.IO) {
             Leftovers.kill()
             cleanPsiphonDirs()
@@ -389,6 +466,71 @@ class TunnelService : VpnService() {
         return false
     }
 
+    /**
+     * Firefox VPN: starts the Firefox core on the SOCKS port and waits until it has really opened a
+     * session to Mozilla. Problems that retrying cannot fix are left in [fxFatal].
+     */
+    private suspend fun startFirefox(s: Settings, port: Int, upstream: String? = null, parent: CoreHandle? = null): Boolean {
+        withContext(Dispatchers.IO) {
+            // A chained start must not kill the Aether that was just started.
+            if (parent == null) Leftovers.kill()
+            Fx.releaseManagement()
+        }
+        fxFatal = null
+        if (Fx.accountCount(this) == 0) {
+            Engine.log("Firefox VPN: no account yet")
+            fxFatal = getString(R.string.fx_err_no_account)
+            return false
+        }
+        val c = FirefoxCore(this)
+        core = if (parent != null) ChainCore(parent, c) else c
+        Fx.session = c
+        try {
+            withContext(Dispatchers.IO) { c.start(s, off = false, upstream = upstream) }
+        } catch (e: Exception) {
+            Engine.log("Could not start the Firefox core: ${e.message}")
+            return false
+        }
+        // The core gives up a connection attempt by itself after about a minute; allow a little more.
+        val deadline = SystemClock.elapsedRealtime() + 150_000L
+        while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
+            if (!c.alive) return false
+            if (!c.apiReady) { delay(300); continue }
+            val st = withContext(Dispatchers.IO) { c.status() }
+            if (st != null) {
+                val state = st.optJSONObject("state")
+                val phase = state?.optString("phase").orEmpty()
+                val code = state?.optString("code").orEmpty()
+                val failure = st.optString("connect_failure")
+                when {
+                    code == "no_accounts" -> { fxFatal = getString(R.string.fx_err_no_account); return false }
+                    code == "no_usable_account" -> {
+                        fxFatal = getString(R.string.fx_err_no_usable, state?.optString("message").orEmpty())
+                        return false
+                    }
+                    failure == "sign_in" -> { fxFatal = getString(R.string.fx_err_sign_in); return false }
+                    failure == "quota" -> { fxFatal = getString(R.string.fx_err_quota); return false }
+                    failure == "not_entitled" -> { fxFatal = getString(R.string.fx_err_not_entitled); return false }
+                    failure == "region" -> { fxFatal = getString(R.string.fx_err_region); return false }
+                    failure == "location_refused" -> { fxFatal = getString(R.string.fx_err_location); return false }
+                    failure.isNotEmpty() -> {
+                        Engine.log("Firefox VPN: connecting failed ($failure)")
+                        return false
+                    }
+                }
+                val pending = st.optBoolean("connect_pending")
+                if (phase == "running" && !pending && st.optJSONObject("proxy") != null &&
+                    withContext(Dispatchers.IO) { portOpen(port) }
+                ) {
+                    Engine.log("Firefox VPN: connected to Mozilla")
+                    return true
+                }
+            }
+            delay(500)
+        }
+        return false
+    }
+
     /** Deletes Psiphon data folders from earlier slots (a failed one may be broken or locked). */
     private fun cleanPsiphonDirs() {
         val keep = if (psiSlot == 0) "psiphon" else "psiphon-$psiSlot"
@@ -402,6 +544,7 @@ class TunnelService : VpnService() {
     private suspend fun stopCore() {
         val c = core ?: return
         core = null
+        Fx.session = null
         withContext(Dispatchers.IO) { c.stop() }
     }
 
@@ -564,7 +707,7 @@ class TunnelService : VpnService() {
         // so the TUN keeps real resolver addresses and no fake-address mode is needed.
         val useSb = s.tunEngine == "singbox" && SingBox.available
         if (s.tunEngine == "singbox" && !useSb) Engine.log("sing-box library is not in this build, using hev-socks5-tunnel")
-        val remoteDns = !useSb && (s.route.slow || s.tunEngine == "hev-tcp")
+        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.tunEngine == "hev-tcp")
         val v6 = s.ipVersion != "4" && !s.route.slow && !remoteDns
         if (v6) {
             b.addAddress("fc00::1", 128)
@@ -828,7 +971,9 @@ class TunnelService : VpnService() {
         runCatching { ShareGateway.stop() }
         unwatchNetwork()
         stopTunSide()
-        core?.stop()
+        val c = core
+        Fx.session = null
+        c?.stop()
         core = null
         wake?.let { if (it.isHeld) it.release() }
         wake = null
@@ -869,7 +1014,15 @@ class TunnelService : VpnService() {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, TunnelService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
-        return Notification.Builder(this, CHANNEL)
+        // Firefox VPN: the data left on the active account sits in the header line, so it shows collapsed.
+        val left = Engine.fxLeft.value?.takeIf { Engine.status.value.phase == Phase.CONNECTED && SettingsStore.current.route.usesFirefox }
+        val who = Engine.fxAccount.value?.let { FxUsage.shortName(it) }
+        val b = Notification.Builder(this, CHANNEL)
+        if (left != null) {
+            b.setSubText(getString(R.string.fx_data_left, left))
+            b.setStyle(Notification.BigTextStyle().bigText(text + "\n" + (who?.let { "$it · " } ?: "") + getString(R.string.fx_data_left, left)))
+        }
+        return b
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)

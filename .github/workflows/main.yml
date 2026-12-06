@@ -15,6 +15,12 @@ on:
       singbox_ref:
         description: "sing-box tag (the libbox library is built from it)"
         default: "v1.13.21"
+      fxcore_repo:
+        description: "Firefox VPN core repository"
+        default: "armanlife/arman-vpn-client"
+      fxcore_ref:
+        description: "Firefox VPN core tag, branch or full commit hash"
+        default: "984fcea2a2380bb9f591a52d60accb70f5726a7d"
 
 permissions:
   contents: write
@@ -25,6 +31,8 @@ env:
   AETHER_REF: ${{ inputs.aether_ref || 'v2.4.0' }}
   HEV_REF: 2.19.0
   SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
+  FXCORE_REPO: ${{ inputs.fxcore_repo || 'armanlife/arman-vpn-client' }}
+  FXCORE_REF: ${{ inputs.fxcore_ref || '984fcea2a2380bb9f591a52d60accb70f5726a7d' }}
 
 jobs:
   native:
@@ -125,6 +133,60 @@ jobs:
           path: stage/jni
           if-no-files-found: error
 
+  fxcore:
+    name: Firefox VPN core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
+          - { abi: x86_64,      goarch: amd64, goarm: "" }
+    steps:
+      - name: Checkout (this repo)
+        uses: actions/checkout@v4
+
+      - name: Checkout the Firefox VPN core source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FXCORE_REPO }}
+          ref: ${{ env.FXCORE_REF }}
+          path: fx-src
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: fx-src/core/go.mod
+          cache: false
+
+      # The core keeps its packages under internal/, so the runner is built inside its module.
+      - name: Add the 8 VPN runner
+        run: |
+          mkdir -p fx-src/core/cmd/fxcore
+          cp fxcore/main.go fxcore/extra-roots.pem fx-src/core/cmd/fxcore/
+
+      # A static Linux binary, shipped as lib*.so and run from nativeLibraryDir like Psiphon and Lyrebird.
+      - name: Build libfxcore.so
+        working-directory: fx-src/core
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          go build -trimpath \
+            -ldflags "-s -w -buildid= -X github.com/armanlife/arman-vpn-client/core/internal/version.Current=1.0.22" \
+            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libfxcore.so" ./cmd/fxcore
+          ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fxcore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
   libbox:
     name: sing-box library (libbox)
     runs-on: ubuntu-latest
@@ -186,7 +248,7 @@ jobs:
 
   apk:
     name: Build APKs
-    needs: [native, libbox]
+    needs: [native, fxcore, libbox]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -198,7 +260,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: native-*
+          pattern: "{native,fxcore}-*"
           path: app/src/main/jniLibs
           merge-multiple: true
 

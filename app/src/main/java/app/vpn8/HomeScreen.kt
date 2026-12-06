@@ -87,7 +87,7 @@ private fun fmtRate(b: Long): String = when {
 }
 
 @Composable
-fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
+fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: () -> Unit) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val s by SettingsStore.flow.collectAsStateWithLifecycle()
@@ -104,6 +104,8 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
     val scope = rememberCoroutineScope()
     val paused by Engine.paused.collectAsStateWithLifecycle()
     var testing by remember { mutableStateOf(false) }
+    val fxHas by Fx.hasAccount.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { Fx.refresh(ctx) }
 
     // The result goes into the Ping box of the stats card above; no separate text next to the button.
     fun runPing() {
@@ -124,7 +126,10 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
 
     fun toggle() {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (idle) {
+        if (idle && s.route.usesFirefox && !fxHas) {
+            // Firefox VPN needs a Firefox Account: send the person to sign in or create one.
+            openFxAccount()
+        } else if (idle) {
             val i = if (s.vpnMode) VpnService.prepare(ctx) else null
             if (i != null) vpnLauncher.launch(i) else TunnelService.start(ctx)
         } else if (st.phase != Phase.STOPPING) {
@@ -206,6 +211,13 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center
             )
         }
+        val fxQuota by Engine.fxQuota.collectAsStateWithLifecycle()
+        if (live && s.route.usesFirefox && fxQuota != null) {
+            Text(
+                stringResource(R.string.fx_data_left, fxQuota!!), style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         val reason by Engine.lastReason.collectAsStateWithLifecycle()
         reason?.let {
             Text(
@@ -229,7 +241,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
             AppCard {
                 Text(
                     stringResource(R.string.proxy_info, "127.0.0.1:${s.socksPort}") +
-                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${s.httpPort}") else "",
+                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox) s.socksPort else s.httpPort}") else "",
                     modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace
                 )
             }
@@ -258,6 +270,12 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
             }
         }
 
+        // ---- Firefox needs an account: say so, with the sign-up links
+        if (s.route.usesFirefox && !fxHas) {
+            Spacer(Modifier.height(14.dp))
+            FxNoAccountCard(openFxAccount)
+        }
+
         // ---- Connection setup: mode, core, collapsible options
         Spacer(Modifier.height(14.dp))
         AppCard(Modifier.animateContentSize()) {
@@ -266,12 +284,13 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
                     listOf(
                         Family.AETHER to stringResource(R.string.core_aether),
                         Family.PSIPHON to stringResource(R.string.core_psiphon),
-                        Family.TOR to stringResource(R.string.core_tor)
+                        Family.TOR to stringResource(R.string.core_tor),
+                        Family.FIREFOX to stringResource(R.string.core_firefox)
                     ),
                     s.route.family, idle
                 ) { fam ->
                     if (s.route.family != fam) up {
-                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY })
+                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX })
                     }
                 }
                 val summary = s.activeLabel()
@@ -291,7 +310,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit) {
                 if (!idle) Hint(stringResource(R.string.locked_hint))
                 if (panelShown) {
                     Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FamilyPanel(s.route.family, s, idle)
+                        FamilyPanel(s.route.family, s, idle, openFxAccount)
                     }
                 }
             }
@@ -334,19 +353,24 @@ private fun Stat(ico: Ico, label: String, value: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean) {
+private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
     var regionDialog by remember { mutableStateOf(false) }
     when (fam) {
         Family.AETHER -> {
             Field(stringResource(R.string.route)) {
                 Chips(
-                    listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor"),
+                    listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor", Route.AETHER_FIREFOX to "Aether → Firefox"),
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
             // The Psiphon region belongs to the route choice, so it opens right under it.
             if (s.route == Route.AETHER_PSIPHON) RegionButton(s, enabled) { regionDialog = true }
             if (s.route == Route.AETHER_TOR) TorBridgePanel(s, enabled)
+            // Firefox as the exit: the server choice (Auto / Fast / a country) and the account.
+            if (s.route == Route.AETHER_FIREFOX) {
+                FxServerFields(s, enabled)
+                FxAccountRow(openFxAccount)
+            }
             Field(stringResource(R.string.protocol)) {
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
@@ -376,6 +400,10 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean) {
                 ) { v -> up { it.copy(route = v) } }
             }
             TorBridgePanel(s, enabled)
+        }
+        Family.FIREFOX -> {
+            FxServerFields(s, enabled)
+            FxAccountRow(openFxAccount)
         }
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }

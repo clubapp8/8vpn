@@ -50,6 +50,7 @@ fun SettingsScreen(
     openLogs: () -> Unit,
     openAbout: () -> Unit,
     openSplit: () -> Unit,
+    openFxAccount: () -> Unit,
     onLanguageChanged: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -194,6 +195,26 @@ fun SettingsScreen(
                 TextRow(stringResource(R.string.route_block), s.routeBlock, stringResource(R.string.route_hint)) { v -> up { it.copy(routeBlock = v) } }
                 TextRow(stringResource(R.string.route_direct), s.routeDirect, stringResource(R.string.route_hint)) { v -> up { it.copy(routeDirect = v) } }
                 TextRow(stringResource(R.string.dns), s.dns, stringResource(R.string.dns_hint)) { v -> up { it.copy(dns = v) } }
+            }
+
+            // ---- Firefox VPN
+            CollapsibleGroup(
+                stringResource(R.string.sec_firefox), open == "firefox", { toggle("firefox") },
+                subtitle = Route.FIREFOX.let { s.copy(route = it).activeLabel() }
+            ) {
+                FxAccountRow(openFxAccount)
+                FxServerFields(s, idle)
+                Field(stringResource(R.string.fx_transport)) {
+                    Chips(listOf("h2" to "HTTP/2 (TCP)", "h3" to "HTTP/3 (QUIC)"), s.fxTransport, idle) { v -> up { it.copy(fxTransport = v) } }
+                }
+                Field(stringResource(R.string.ip_version)) {
+                    Chips(listOf("auto" to "Auto", "ipv4" to "IPv4", "ipv6" to "IPv6"), s.fxIpVersion, idle) { v -> up { it.copy(fxIpVersion = v) } }
+                }
+                SwitchRow(stringResource(R.string.fx_fallback), s.fxFallback) { v -> up { it.copy(fxFallback = v) } }
+                Hint(stringResource(R.string.fx_fallback_note))
+                Hint(stringResource(R.string.fx_core_credit))
+                if (!idle) Hint(stringResource(R.string.locked_hint))
+                Hint(stringResource(R.string.fx_http_note))
             }
 
             // ---- Psiphon
@@ -366,6 +387,7 @@ fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, stat
 fun ShareBox(s: Settings, phase: Phase) {
     val ctx = LocalContext.current
     val exitPort = ArgBuilder.exitPort(s)
+    val httpPortEff = if (s.route.usesFirefox) exitPort else s.httpPort
     val socksAll = Hosts.clean(s.socksHost) == "0.0.0.0"
     val httpAll = Hosts.clean(s.httpHost) == "0.0.0.0"
     val socksLocalOk = !s.socksShare || socksAll
@@ -395,14 +417,14 @@ fun ShareBox(s: Settings, phase: Phase) {
             }
         }
         if (socksLocalOk) add(stringResource(R.string.addr_socks_local) to "127.0.0.1:$exitPort")
-        if (httpLocalOk) add(stringResource(R.string.addr_http_local) to "127.0.0.1:${s.httpPort}")
+        if (httpLocalOk) add(stringResource(R.string.addr_http_local) to "127.0.0.1:${httpPortEff}")
         for (a in socksT) add(stringResource(R.string.addr_socks_lan, LanShare.kind(a.iface)) to "${a.ip}:$exitPort")
-        for (a in httpT) add(stringResource(R.string.addr_http_lan, LanShare.kind(a.iface)) to "${a.ip}:${s.httpPort}")
+        for (a in httpT) add(stringResource(R.string.addr_http_lan, LanShare.kind(a.iface)) to "${a.ip}:${httpPortEff}")
         if (s.socksShare && socksAll && socksT.isEmpty()) {
             for (g in LanShare.guesses) add(stringResource(R.string.addr_socks_lan, LanShare.kind(g.iface)) + " · " + guess to "${g.ip}:$exitPort")
         }
         if (s.httpShare && httpAll && httpT.isEmpty()) {
-            for (g in LanShare.guesses) add(stringResource(R.string.addr_http_lan, LanShare.kind(g.iface)) + " · " + guess to "${g.ip}:${s.httpPort}")
+            for (g in LanShare.guesses) add(stringResource(R.string.addr_http_lan, LanShare.kind(g.iface)) + " · " + guess to "${g.ip}:${httpPortEff}")
         }
     }
     AddrBox(

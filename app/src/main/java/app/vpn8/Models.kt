@@ -10,18 +10,23 @@ const val PSIPHON_PORT = 1821
 const val DEFAULT_MAX_TRIES = 3
 const val DEFAULT_RETRY_DELAY_MS = 1000
 
-enum class Family { AETHER, PSIPHON, TOR }
+enum class Family { AETHER, PSIPHON, TOR, FIREFOX }
 
 enum class Route(val family: Family) {
     AETHER(Family.AETHER),
     AETHER_PSIPHON(Family.AETHER),
     AETHER_TOR(Family.AETHER),
+    /** Aether first, Firefox VPN as the exit: Mozilla is reached through Aether. */
+    AETHER_FIREFOX(Family.AETHER),
     PSIPHON_ONLY(Family.PSIPHON),
     PSIPHON_REVERSE(Family.PSIPHON),
     TOR_ONLY(Family.TOR),
-    TOR_REVERSE(Family.TOR);
+    TOR_REVERSE(Family.TOR),
+    /** Firefox VPN (Mozilla's servers): its own core, never chained with another one. */
+    FIREFOX(Family.FIREFOX);
 
     val usesPsiphon get() = this == AETHER_PSIPHON || this == PSIPHON_ONLY || this == PSIPHON_REVERSE
+    val usesFirefox get() = this == FIREFOX || this == AETHER_FIREFOX
     val usesTor get() = this == AETHER_TOR || this == TOR_ONLY || this == TOR_REVERSE
     val noWarp get() = this == PSIPHON_ONLY || this == TOR_ONLY
     val reverse get() = this == PSIPHON_REVERSE || this == TOR_REVERSE
@@ -82,7 +87,30 @@ data class Settings(
     val shareAllPort: Int = 1830,
     val splitMode: String = "off",
     val splitApps: Set<String> = emptySet(),
+    // Firefox VPN
+    val fxMode: String = "auto",       // "auto" (Mozilla's recommended server), "fast" (lowest delay) or "pick" (a country)
+    val fxCountry: String = "",        // country code, used when fxMode is "pick"
+    val fxTransport: String = "h2",    // "h2" (HTTP/2) or "h3" (HTTP/3, QUIC)
+    val fxIpVersion: String = "auto",  // IP version used to reach Mozilla: auto, ipv4 or ipv6
+    val fxFallback: Boolean = true,    // Firefox alone cannot reach Mozilla: try again through Aether
+    val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
 )
+
+private fun Settings.fxModeLabel(): String = when (fxMode) {
+    "fast" -> "Fast"
+    "pick" -> fxCountry.trim().uppercase().ifEmpty { "Auto" }
+    else -> "Auto"
+}
+
+/** Internal SOCKS5 port of Aether when it feeds the Firefox core (Aether → Firefox). Loopback only. */
+const val AETHER_FX_PORT = 1823
+
+/** What the Firefox core's -country flag gets: "" = recommended, "fastest", or a country code. */
+fun Settings.fxCountryArg(): String = when (fxMode) {
+    "fast" -> "fastest"
+    "pick" -> fxCountry.trim().uppercase().takeIf { it.length == 2 } ?: ""
+    else -> ""
+}
 
 /** Listen-address helpers for the proxy sharing options. */
 object Hosts {
@@ -129,6 +157,8 @@ fun Settings.activeLabel(): String = when (route) {
     Route.PSIPHON_REVERSE -> "Psiphon → MASQUE (HTTP/2)"
     Route.TOR_ONLY -> "Tor only"
     Route.TOR_REVERSE -> "Tor → MASQUE (HTTP/2)"
+    Route.AETHER_FIREFOX -> "${protocol.label} → Firefox · " + fxModeLabel()
+    Route.FIREFOX -> "Firefox VPN · " + fxModeLabel()
 }
 
 object SettingsStore {
@@ -210,9 +240,9 @@ object SettingsStore {
     }
 
     private fun sanitize(s: Settings): Settings {
-        val socks = if (s.socksPort in 1024..65535 && s.socksPort != TOR_PORT && s.socksPort != PSIPHON_PORT) s.socksPort else 1819
+        val socks = if (s.socksPort in 1024..65535 && s.socksPort != TOR_PORT && s.socksPort != PSIPHON_PORT && s.socksPort != AETHER_FX_PORT) s.socksPort else 1819
         var http = if (s.httpPort in 1024..65535 && s.httpPort != TOR_PORT && s.httpPort != PSIPHON_PORT) s.httpPort else 1822
-        if (http == socks) http = if (socks == 1822) 1823 else 1822
+        if (http == socks) http = if (socks == 1822) 1824 else 1822
         var all = if (s.shareAllPort in 1024..65535 && s.shareAllPort != TOR_PORT && s.shareAllPort != PSIPHON_PORT) s.shareAllPort else 1830
         if (all == socks || all == http) all = listOf(1830, 1831, 1832, 1833).first { it != socks && it != http }
         return s.copy(socksPort = socks, httpPort = http, shareAllPort = all)
@@ -267,6 +297,12 @@ object SettingsStore {
             shareAllPort = prefs.getInt("shareAllPort", d.shareAllPort),
             splitMode = str("splitMode", d.splitMode),
             splitApps = prefs.getStringSet("splitApps", emptySet()) ?: emptySet(),
+            fxMode = str("fxMode", d.fxMode).takeIf { it in setOf("auto", "fast", "pick") } ?: d.fxMode,
+            fxCountry = str("fxCountry", d.fxCountry),
+            fxTransport = str("fxTransport", d.fxTransport).takeIf { it == "h2" || it == "h3" } ?: d.fxTransport,
+            fxFallback = prefs.getBoolean("fxFallback", d.fxFallback),
+            fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
+            fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )
     }
 
@@ -293,6 +329,9 @@ object SettingsStore {
             .putBoolean("httpShare", s.httpShare).putString("httpHost", s.httpHost)
             .putBoolean("shareAll", s.shareAll).putString("shareAllHost", s.shareAllHost).putInt("shareAllPort", s.shareAllPort)
             .putString("splitMode", s.splitMode).putStringSet("splitApps", HashSet(s.splitApps))
+            .putString("fxMode", s.fxMode).putString("fxCountry", s.fxCountry)
+            .putString("fxTransport", s.fxTransport).putString("fxIpVersion", s.fxIpVersion).putBoolean("fxFallback", s.fxFallback)
+            .putInt("fxAlertPercent", s.fxAlertPercent)
             .apply()
     }
 }

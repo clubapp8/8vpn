@@ -6,10 +6,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Runs the Aether binary (shipped as libaether.so) as a child process. */
-class CoreProcess(private val ctx: Context) {
+class CoreProcess(private val ctx: Context) : CoreHandle {
     private var proc: Process? = null
 
-    val alive: Boolean get() = proc?.isAlive == true
+    override val alive: Boolean get() = proc?.isAlive == true
 
     @Volatile var psiphonReady = false
     /** Aether finished validating the tunnel and started its SOCKS server (the port can be open earlier). */
@@ -59,7 +59,7 @@ class CoreProcess(private val ctx: Context) {
     }
 
     /** SIGTERM first so Aether can stop Psiphon/Tor children, SIGKILL if it lingers. */
-    fun stop(graceMs: Long = 1200) {
+    override fun stop(graceMs: Long) {
         val p = proc ?: return
         proc = null
         p.destroy()
@@ -72,13 +72,13 @@ class CoreProcess(private val ctx: Context) {
 }
 
 /**
- * Kills helper processes of this app that a previous run left behind (aether, psiphon, lyrebird).
+ * Kills helper processes of this app that a previous run left behind (aether, psiphon, lyrebird, the Firefox core).
  * Stopping the core only signals aether itself; when it has to be SIGKILLed, its psiphon / tor helper
  * is orphaned and keeps the Psiphon datastore (or the SOCKS port) locked. Only processes of our own
  * uid are visible and killable, and only ones running our own native libraries are matched.
  */
 object Leftovers {
-    private val names = listOf("libaether.so", "libpsiphon.so", "liblyrebird.so")
+    private val names = listOf("libaether.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so")
 
     fun kill(): Int {
         val me = android.os.Process.myPid()

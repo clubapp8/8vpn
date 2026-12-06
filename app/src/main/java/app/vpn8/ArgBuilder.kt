@@ -24,7 +24,7 @@ object ArgBuilder {
 
         a += listOf("--config", File(dir, "aether.toml").path)
         a += listOf("--bind", "${s.socksBind()}:${s.socksPort}")
-        if (s.httpActive) a += listOf("--http-proxy", "${s.httpBind()}:${s.httpPort}")
+        if (s.httpActive && !s.route.usesFirefox) a += listOf("--http-proxy", "${s.httpBind()}:${s.httpPort}")
 
         when (r) {
             Route.AETHER_PSIPHON -> a += "--psiphon"
@@ -33,7 +33,7 @@ object ArgBuilder {
             Route.AETHER_TOR -> a += "--tor"
             Route.TOR_ONLY -> a += "--tor-only"
             Route.TOR_REVERSE -> a += "--tor-reverse"
-            Route.AETHER -> {}
+            Route.AETHER, Route.AETHER_FIREFOX, Route.FIREFOX -> {}
         }
 
         if (!r.noWarp) {

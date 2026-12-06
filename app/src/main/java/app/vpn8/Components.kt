@@ -448,6 +448,8 @@ fun TextRow(
     title: String, value: String, hint: String = "", singleLine: Boolean = true, isError: Boolean = false,
     minHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
     maxHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
+    password: Boolean = false,
+    keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     onChange: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -459,6 +461,10 @@ fun TextRow(
         OutlinedTextField(
             value = value, onValueChange = onChange, singleLine = singleLine, isError = isError,
             shape = RoundedCornerShape(14.dp), colors = fieldColors(),
+            visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = if (password) androidx.compose.ui.text.input.KeyboardType.Password else keyboard
+            ),
             placeholder = { if (hint.isNotEmpty()) Text(hint) }, modifier = Modifier.fillMaxWidth().then(size)
         )
     }

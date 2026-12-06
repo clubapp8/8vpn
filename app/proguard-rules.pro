@@ -13,3 +13,8 @@
 
 # Open-source app: keep shrinking but do not obfuscate names (reduces Play Protect false positives).
 -dontobfuscate
+
+# The browser sign-in page calls the app through a JavaScript interface; R8 must keep those methods.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

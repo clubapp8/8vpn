@@ -103,6 +103,21 @@ object SingBox {
         platform = null
     }
 
+    /**
+     * The resolver sing-box asks through the proxy. Aether, Psiphon and Tor carry any TCP port, so
+     * plain DNS over TCP works. Mozilla's proxy only connects to the web ports (80, 443, 8080, 8443),
+     * so for Firefox VPN the names are resolved over HTTPS (port 443) instead.
+     */
+    private fun dnsServer(s: Settings, dns: String): JSONObject {
+        if (!s.route.usesFirefox) {
+            return JSONObject().put("type", "tcp").put("tag", "remote").put("server", dns).put("detour", "proxy")
+        }
+        // Public resolvers that answer DoH on their IP address; anything else falls back to Cloudflare.
+        val dohByIp = setOf("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112")
+        return JSONObject().put("type", "https").put("tag", "remote")
+            .put("server", if (dns in dohByIp) dns else "1.1.1.1").put("detour", "proxy")
+    }
+
     /** sing-box configuration for one session. [dns] is the resolver reached through the proxy over TCP. */
     fun buildConfig(s: Settings, port: Int, v6: Boolean, dns: String): String {
         val addresses = JSONArray().put("198.18.0.1/32")
@@ -122,10 +137,7 @@ object SingBox {
                 JSONObject()
                     .put(
                         "servers",
-                        JSONArray().put(
-                            JSONObject().put("type", "tcp").put("tag", "remote")
-                                .put("server", dns).put("detour", "proxy")
-                        )
+                        JSONArray().put(dnsServer(s, dns))
                     )
                     .put("strategy", if (v6) "prefer_ipv4" else "ipv4_only")
             )

@@ -259,6 +259,7 @@
     <string name="fx_err_location">موزیلا اجازه استفاده از لوکیشن انتخابی را به این اکانت نمی‌دهد. حالت خودکار را انتخاب کنید.</string>
     <string name="fx_credit_title">موزیلا</string>
     <string name="fx_credit_text">Firefox VPN با اکانت Firefox خودتان از سرورهای موزیلا استفاده می‌کند. Firefox و Mozilla علامت تجاری موزیلا هستند. 8 VPN یک برنامه مستقل است و توسط موزیلا ساخته یا تأیید نشده است.</string>
+    <string name="fx_ping_fails">تعداد پینگ ناموفق پشت‌سرهم تا اتصال مجدد Firefox VPN (پیش‌فرض ۵، حداکثر ۲۰)</string>
     <string name="fx_fallback">اگر اتصال به موزیلا ممکن نشد، از Aether استفاده شود</string>
     <string name="fx_fallback_note">وقتی Firefox VPN به‌تنهایی وصل نشود (مثلاً موزیلا در شبکه‌ی شما بسته است)، از طریق Aether دوباره تلاش می‌کند. زمان بیشتری می‌برد و HTTP/2 استفاده می‌شود.</string>
     <string name="fx_data_left">حجم باقی‌مانده: %1$s</string>
@@ -336,4 +337,16 @@
     <string name="fx_usage_note">مصرف از روی حجم باقی‌مانده هر اکانت حساب می‌شود؛ مصرف دستگاه‌های دیگر هم وقتی 8vpn تغییر را ببیند در نمودار می‌آید.</string>
     <string name="widget_description">اتصال، قطع اتصال و حجم باقی‌مانده</string>
     <string name="widget_week">۷ روز اخیر · %1$s</string>
+    <string name="sni_mode">SNI (نام سرور در دست‌دادن MASQUE)</string>
+    <string name="sni_auto">خودکار</string>
+    <string name="sni_base">پایه</string>
+    <string name="sni_custom">سفارشی</string>
+    <string name="sni_list">نام‌های SNI شما (هر خط یکی)</string>
+    <string name="sni_list_hint">chatgpt.com\ndiscord.com\nspotify.com</string>
+    <string name="sni_empty">دست‌کم یک نام معتبر بنویسید، مثلاً chatgpt.com. تا آن موقع حالت خودکار استفاده می‌شود.</string>
+    <string name="sni_invalid">نام دامنه نیست (آی‌پی یا غلط املایی؟): %1$s</string>
+    <string name="sni_one_note">یک نام: همان‌طور که هست و بدون هیچ آزمایشی فرستاده می‌شود.</string>
+    <string name="sni_many_note">%1$d نام: هسته هنگام اتصال آن‌ها را روی یک گیت‌وی آزمایش می‌کند و سریع‌ترینِ قابل‌عبور را برمی‌دارد. بهترین‌ها را اول بگذارید؛ در زمان کوتاه آزمایش فقط چند نام اول بررسی می‌شود.</string>
+    <string name="sni_base_note">همیشه www.cloudflare.com، همان نام ثابت نسخه‌های قدیمی.</string>
+    <string name="sni_auto_note">هسته فهرست نام‌های خودش را آزمایش می‌کند و بهترینِ قابل‌عبور را برمی‌دارد (روی شبکه‌هایی که www.cloudflare.com را می‌بندند کار می‌کند).</string>
 </resources>

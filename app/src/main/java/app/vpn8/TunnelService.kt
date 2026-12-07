@@ -567,10 +567,15 @@ class TunnelService : VpnService() {
      */
     private suspend fun monitor(s: Settings, port: Int) {
         val slow = s.route.slow
-        val timeout = if (slow) 25_000 else 8_000
+        // Firefox VPN goes through Mozilla's proxy, which can answer slowly on a weak network. It is
+        // given a patient monitor of its own: a longer probe timeout (two hosts are tried, so a dead
+        // link is noticed after about 2 x 12 s), at least 10 s between probes, and data that arrived
+        // in the last 20 s counts as proof that the link is alive. The failure limit is its own setting.
+        val fx = s.route.usesFirefox
+        val timeout = if (slow) 25_000 else if (fx) 12_000 else 8_000
         val limit = if (slow) maxOf(s.pingLimit(), 5) else s.pingLimit()
-        val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else s.pingEverySec()) * 2
-        val aliveWindowMs = if (slow) 20_000L else 0L
+        val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else if (fx) maxOf(s.pingEverySec(), 10) else s.pingEverySec()) * 2
+        val aliveWindowMs = if (slow || fx) 20_000L else 0L
         var fails = 0
         while (currentCoroutineContext().isActive) {
             if (rescanRequested || networkChanged) return

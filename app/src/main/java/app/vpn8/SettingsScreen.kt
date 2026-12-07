@@ -157,6 +157,33 @@ fun SettingsScreen(
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier) { v -> up { it.copy(carrier = v) } }
                 }
+                if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) {
+                    Field(stringResource(R.string.sni_mode)) {
+                        Chips(
+                            listOf("auto" to stringResource(R.string.sni_auto), "base" to stringResource(R.string.sni_base), "custom" to stringResource(R.string.sni_custom)),
+                            s.sniMode
+                        ) { v -> up { it.copy(sniMode = v) } }
+                    }
+                    when (s.sniMode) {
+                        "custom" -> {
+                            val bad = Sni.invalid(s.sniList)
+                            val good = Sni.names(s.sniList)
+                            TextRow(
+                                stringResource(R.string.sni_list), s.sniList, stringResource(R.string.sni_list_hint),
+                                singleLine = false, isError = bad.isNotEmpty() || good.isEmpty(),
+                                minHeight = 110.dp, maxHeight = 220.dp
+                            ) { v -> up { it.copy(sniList = v) } }
+                            when {
+                                good.isEmpty() -> Hint(stringResource(R.string.sni_empty), error = true)
+                                bad.isNotEmpty() -> Hint(stringResource(R.string.sni_invalid, bad.joinToString(", ")), error = true)
+                                good.size == 1 -> Hint(stringResource(R.string.sni_one_note))
+                                else -> Hint(stringResource(R.string.sni_many_note, good.size))
+                            }
+                        }
+                        "base" -> Hint(stringResource(R.string.sni_base_note))
+                        else -> Hint(stringResource(R.string.sni_auto_note))
+                    }
+                }
                 Field(stringResource(R.string.scan_level)) {
                     Chips(listOf("turbo", "balanced", "thorough", "verified", "ironclad").map { it to it }, s.scan) { v -> up { it.copy(scan = v) } }
                 }
@@ -210,6 +237,7 @@ fun SettingsScreen(
                 Field(stringResource(R.string.ip_version)) {
                     Chips(listOf("auto" to "Auto", "ipv4" to "IPv4", "ipv6" to "IPv6"), s.fxIpVersion, idle) { v -> up { it.copy(fxIpVersion = v) } }
                 }
+                NumberRow(stringResource(R.string.fx_ping_fails), s.fxPingFails) { v -> up { it.copy(fxPingFails = v) } }
                 SwitchRow(stringResource(R.string.fx_fallback), s.fxFallback) { v -> up { it.copy(fxFallback = v) } }
                 Hint(stringResource(R.string.fx_fallback_note))
                 Hint(stringResource(R.string.fx_core_credit))

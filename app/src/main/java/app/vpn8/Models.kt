@@ -93,6 +93,9 @@ data class Settings(
     val fxTransport: String = "h2",    // "h2" (HTTP/2) or "h3" (HTTP/3, QUIC)
     val fxIpVersion: String = "auto",  // IP version used to reach Mozilla: auto, ipv4 or ipv6
     val fxFallback: Boolean = true,    // Firefox alone cannot reach Mozilla: try again through Aether
+    val sniMode: String = "auto",      // MASQUE server name: "auto" (core picks the best), "base" (www.cloudflare.com) or "custom"
+    val sniList: String = "",          // custom mode: any number of names, one per line (or comma separated)
+    val fxPingFails: Int = 5,          // Firefox routes only: failed probes in a row before the link counts as dead
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
 )
 
@@ -201,6 +204,7 @@ object SettingsStore {
                 quickReconnect = d.quickReconnect, freshAfterDrop = d.freshAfterDrop,
                 maxTries = d.maxTries, retryDelayMs = d.retryDelayMs,
                 pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
+                sniMode = d.sniMode, sniList = d.sniList,
                 tunEngine = d.tunEngine, tunMtu = d.tunMtu, tcpBufferKb = d.tcpBufferKb,
                 perf = d.perf, dns = d.dns, endpoint = d.endpoint, endpoint2 = d.endpoint2,
                 extraArgs = d.extraArgs,
@@ -301,6 +305,9 @@ object SettingsStore {
             fxCountry = str("fxCountry", d.fxCountry),
             fxTransport = str("fxTransport", d.fxTransport).takeIf { it == "h2" || it == "h3" } ?: d.fxTransport,
             fxFallback = prefs.getBoolean("fxFallback", d.fxFallback),
+            fxPingFails = prefs.getInt("fxPingFails", d.fxPingFails),
+            sniMode = str("sniMode", d.sniMode).takeIf { it == "auto" || it == "base" || it == "custom" } ?: d.sniMode,
+            sniList = str("sniList", d.sniList),
             fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
             fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )
@@ -330,7 +337,8 @@ object SettingsStore {
             .putBoolean("shareAll", s.shareAll).putString("shareAllHost", s.shareAllHost).putInt("shareAllPort", s.shareAllPort)
             .putString("splitMode", s.splitMode).putStringSet("splitApps", HashSet(s.splitApps))
             .putString("fxMode", s.fxMode).putString("fxCountry", s.fxCountry)
-            .putString("fxTransport", s.fxTransport).putString("fxIpVersion", s.fxIpVersion).putBoolean("fxFallback", s.fxFallback)
+            .putString("fxTransport", s.fxTransport).putString("fxIpVersion", s.fxIpVersion).putBoolean("fxFallback", s.fxFallback).putInt("fxPingFails", s.fxPingFails)
+            .putString("sniMode", s.sniMode).putString("sniList", s.sniList)
             .putInt("fxAlertPercent", s.fxAlertPercent)
             .apply()
     }
@@ -340,7 +348,8 @@ object SettingsStore {
 // they are clamped to a safe range only where they are used.
 fun Settings.tries() = maxTries.coerceIn(1, 999)
 fun Settings.retryMs(): Long = retryDelayMs.coerceIn(100, 60_000).toLong()
-fun Settings.pingLimit() = pingFails.coerceIn(1, 20)
+// Firefox routes have their own limit (Settings -> Firefox VPN); every other route uses pingFails.
+fun Settings.pingLimit() = (if (route.usesFirefox) fxPingFails else pingFails).coerceIn(1, 20)
 fun Settings.pingEverySec() = pingIntervalSec.coerceIn(1, 60)
 fun Settings.mtu() = tunMtu.coerceIn(1280, 9000)
 fun Settings.tcpKb() = tcpBufferKb.coerceIn(16, 4096)

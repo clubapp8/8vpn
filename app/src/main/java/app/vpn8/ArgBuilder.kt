@@ -73,6 +73,23 @@ object ArgBuilder {
                 }
             }
 
+            // Server name of the MASQUE ClientHello (MASQUE, and both hops of MASQUE-in-MASQUE).
+            //   auto   : the core tests its own list and uses the best name that passes (the default, no flag)
+            //   base   : always www.cloudflare.com
+            //   custom : one name is sent as it is; several names replace the list that auto chooses from
+            if (proto == Protocol.MASQUE || proto == Protocol.MIM) {
+                when (s.sniMode) {
+                    "base" -> a += listOf("--masque-sni", "base")
+                    "custom" -> {
+                        val names = Sni.names(s.sniList)
+                        when {
+                            names.size == 1 -> a += listOf("--masque-sni", names[0])
+                            names.size > 1 -> a += listOf("--masque-sni", "auto", "--masque-sni-list", names.joinToString(","))
+                        }
+                    }
+                }
+            }
+
             a += listOf("--scan", s.scan)
             if (s.noize != "default") a += listOf("--noize", s.noize)
             a += when (s.ipVersion) { "6" -> "-6"; "dual" -> "--dual"; else -> "-4" }

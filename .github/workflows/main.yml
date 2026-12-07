@@ -8,10 +8,10 @@ on:
     inputs:
       aether_repo:
         description: "Aether repository (use your own fork if you changed the core)"
-        default: "CluvexStudio/Aether"
+        default: "clubapp8/Aether"
       aether_ref:
         description: "Aether tag, branch or full commit hash"
-        default: "v2.4.0"
+        default: "main"
       singbox_ref:
         description: "sing-box tag (the libbox library is built from it)"
         default: "v1.13.21"
@@ -27,8 +27,8 @@ permissions:
 
 env:
   # Upstream refs. Change them here if you want other versions.
-  AETHER_REPO: ${{ inputs.aether_repo || 'CluvexStudio/Aether' }}
-  AETHER_REF: ${{ inputs.aether_ref || 'v2.4.0' }}
+  AETHER_REPO: ${{ inputs.aether_repo || 'clubapp8/Aether' }}
+  AETHER_REF: ${{ inputs.aether_ref || 'main' }}
   HEV_REF: 2.19.0
   SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
   FXCORE_REPO: ${{ inputs.fxcore_repo || 'armanlife/arman-vpn-client' }}

@@ -347,6 +347,8 @@
     <string name="widget_description">Connect, disconnect and see the data left</string>
     <string name="widget_label_small">8 VPN (small)</string>
     <string name="widget_description_small">Small: connect and disconnect</string>
+    <string name="widget_label_mini">8 VPN (mini)</string>
+    <string name="widget_description_mini">Tiny: red when off, green when connected. Make it bigger for a connect button</string>
     <string name="widget_week">Last 7 days · %1$s</string>
     <string name="sni_mode">SNI (server name of the MASQUE handshake)</string>
     <string name="sni_auto">Auto</string>

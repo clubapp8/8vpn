@@ -290,11 +290,14 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         Family.TOR to stringResource(R.string.core_tor),
                         Family.FIREFOX to stringResource(R.string.core_firefox)
                     ),
-                    if (!idle && fxPeek) Family.FIREFOX else s.route.family, idle, alwaysEnabled = Family.FIREFOX
+                    if (!idle && fxPeek) Family.FIREFOX else s.route.family, idle,
+                    // While connected only two tabs work: Firefox (shows the account button) and the
+                    // route that is connected right now (leaves the Firefox view again).
+                    alwaysEnabled = setOf(Family.FIREFOX, s.route.family)
                 ) { fam ->
                     if (!idle) {
-                        // Locked while connected: the Firefox tab only shows or hides the account button.
-                        if (fam == Family.FIREFOX) fxPeek = !fxPeek
+                        if (fam == Family.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
+                        else if (fam == s.route.family) fxPeek = false
                     } else if (s.route.family != fam) up {
                         it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX })
                     }

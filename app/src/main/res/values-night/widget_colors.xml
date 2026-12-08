@@ -10,4 +10,7 @@
     <color name="widget_btn_on_text">#FF06241F</color>
     <color name="widget_btn_off">#FFE5484D</color>
     <color name="widget_btn_off_text">#FFFFFFFF</color>
+    <color name="widget_mini_red">#FFE5484D</color>
+    <color name="widget_mini_green">#FF2FD07A</color>
+    <color name="widget_mini_amber">#FFF5A524</color>
 </resources>

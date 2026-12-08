@@ -156,7 +156,11 @@ class FirefoxCore(private val ctx: Context) : CoreHandle {
         // Closing the pipes ends the core's standard input, which stops it cleanly; SIGTERM does the same.
         p.destroy()
         try {
-            if (!p.waitFor(graceMs, TimeUnit.MILLISECONDS)) p.destroyForcibly()
+            if (!p.waitFor(graceMs, TimeUnit.MILLISECONDS)) {
+                p.destroyForcibly()
+                // Wait until it is really gone: a new core must never meet the old one's lock or port.
+                p.waitFor(2000, TimeUnit.MILLISECONDS)
+            }
         } catch (_: InterruptedException) {
             p.destroyForcibly()
         }
@@ -499,8 +503,16 @@ object Fx {
             }
             cur
         }
-        if (c == null || !c.awaitApi(20_000)) return@withContext null
-        block(c)
+        if (c == null) return@withContext null
+        if (!c.awaitApi(20_000)) {
+            // Dead or stuck: drop it, so the next try (the screen retries by itself) starts a fresh core.
+            synchronized(this@Fx) { if (adhoc === c) adhoc = null }
+            c.stop()
+            return@withContext null
+        }
+        val r = block(c)
+        if (r == null && !c.alive) synchronized(this@Fx) { if (adhoc === c) adhoc = null }
+        r
     }
 
     /** Stops the management core (the VPN session's core is left alone). */

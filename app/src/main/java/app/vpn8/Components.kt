@@ -347,7 +347,7 @@ fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Boolean = tr
 
 /** Full-width segmented switch (2–3 options) used on the home screen. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, alwaysEnabled: T? = null, onSelect: (T) -> Unit) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, alwaysEnabled: Set<T> = emptySet(), onSelect: (T) -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f).clip(RoundedCornerShape(16.dp))
@@ -359,7 +359,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean 
             val bg by animateColorAsState(if (sel) c.primary else Color.Transparent, label = "segBg")
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(bg)
-                    .clickable(enabled = enabled || v == alwaysEnabled) { onSelect(v) },
+                    .clickable(enabled = enabled || v in alwaysEnabled) { onSelect(v) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(

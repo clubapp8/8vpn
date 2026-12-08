@@ -315,9 +315,12 @@ fun FxAccountScreen(back: () -> Unit) {
     suspend fun load() {
         val r = Fx.withApi(ctx) { it.accountList() }
         coreFailed = r == null
-        accounts = r?.accounts
-        if (r != null) Fx.cachedAccounts.value = r.accounts
-        if (r != null) threshold = r.thresholdPercent.toFloat().coerceIn(50f, 100f)
+        // When the core cannot be reached, whatever is shown stays: the error is only a red line at the top.
+        if (r != null) {
+            accounts = r.accounts
+            Fx.cachedAccounts.value = r.accounts
+            threshold = r.thresholdPercent.toFloat().coerceIn(50f, 100f)
+        }
         Fx.refresh(ctx)
     }
     fun reload() {
@@ -328,6 +331,17 @@ fun FxAccountScreen(back: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { reload() }
+    // The core did not answer: try again by itself (3 s, 6 s, 9 s ... up to 15 s) until it does.
+    LaunchedEffect(coreFailed, loading) {
+        if (!coreFailed || loading) return@LaunchedEffect
+        var wait = 3000L
+        while (true) {
+            delay(wait)
+            load()
+            if (!coreFailed) break
+            wait = (wait + 3000L).coerceAtMost(15_000L)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose { if (Engine.status.value.phase == Phase.IDLE) Fx.releaseManagement() }
     }
@@ -580,8 +594,8 @@ fun FxAccountScreen(back: () -> Unit) {
             // ---- Add account and the sites (create an account, temporary mail) in one box, at the top.
             // With nothing stored the form is there at once; it does not wait for the core to answer.
             val nothingStored = accounts == null && !hasStored
-            val formOpen = !coreFailed && (nothingStored || (!loading && list.isEmpty()) || needsSignIn || addMore || flow != null)
-            if (!coreFailed) {
+            val formOpen = nothingStored || (!loading && list.isEmpty() && !coreFailed) || needsSignIn || addMore || flow != null
+            run {
                 AppCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (formOpen) {

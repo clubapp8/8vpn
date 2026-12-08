@@ -33,6 +33,7 @@ class VpnWidget : AppWidgetProvider() {
         /** Redraws every placed widget (nothing happens when there is none). */
         fun refresh(ctx: Context) {
             VpnWidgetSmall.refresh(ctx)
+            VpnWidgetMini.refresh(ctx)
             val app = ctx.applicationContext
             val mgr = AppWidgetManager.getInstance(app)
             val ids = mgr.getAppWidgetIds(ComponentName(app, VpnWidget::class.java))

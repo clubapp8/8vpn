@@ -14,6 +14,8 @@ package main
 
 import (
 	_ "embed"
+	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -81,6 +83,45 @@ func main() {
 	}
 }
 
+// dropStaleUpstream repairs a config.json left by an earlier run. The app starts this core in
+// several ways (alone, behind Aether, or only to manage accounts behind a live tunnel), and the
+// upstream proxy of one run must not leak into the next: an upstream that is empty for this run,
+// or that is this core's own listen address, makes the config invalid and the core would then
+// refuse to start on every try. The file is cleaned before the core's own loader reads it.
+func dropStaleUpstream(path, listen, upstream string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var root map[string]any
+	if err := dec.Decode(&root); err != nil || root == nil {
+		return
+	}
+	network, ok := root["network"].(map[string]any)
+	if !ok {
+		return
+	}
+	cur, _ := network["upstream_proxy"].(string)
+	cur = strings.TrimSpace(cur)
+	if cur == "" || (upstream != "" && cur != strings.TrimSpace(listen)) {
+		return
+	}
+	network["upstream_proxy"] = ""
+	if _, has := network["upstream_proxy_enabled"]; has {
+		network["upstream_proxy_enabled"] = false
+	}
+	out, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, out, 0o600) == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
+
 func run(dataDir, listen, country, transport, ipVersion, upstream string, off, verbose bool) error {
 	paths, err := service.ResolveDataPaths(dataDir)
 	if err != nil {
@@ -88,6 +129,8 @@ func run(dataDir, listen, country, transport, ipVersion, upstream string, off, v
 	}
 	useAndroidRoots(paths.Dir)
 	logx.SetOutput(os.Stderr)
+
+	dropStaleUpstream(paths.Config, listen, upstream)
 
 	// The settings the app owns are written before the service reads the file.
 	cfg, _, err := config.Load(paths.Config)
@@ -112,6 +155,11 @@ func run(dataDir, listen, country, transport, ipVersion, upstream string, off, v
 		if cfg.Proxy.Transport == "h3" {
 			cfg.Proxy.Transport = "h2"
 		}
+	} else {
+		// No upstream in this run: forget the one an earlier run saved.
+		cfg.Network.UpstreamProxy = ""
+		cfg.Network.UpstreamProxyUsername = ""
+		cfg.Network.UpstreamProxyPassword = ""
 	}
 	cfg.Routing.Enabled = false
 	cfg.SystemProxy.Mode = config.SystemProxyClear

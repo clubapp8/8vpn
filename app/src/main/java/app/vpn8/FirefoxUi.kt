@@ -481,8 +481,11 @@ fun FxAccountScreen(back: () -> Unit) {
 
     suspend fun inspectImport(zip: ByteArray) {
         val peek = Fx.withApi(ctx) { it.backupInspect(zip) }
-        if (peek == null || !peek.ok || peek.accounts.isEmpty()) {
-            say(peek?.error?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.fx_backup_not_backup), error = true)
+        if (peek == null) {
+            // The core did not answer: that says nothing about the file.
+            say(ctx.getString(R.string.fx_core_failed), error = true)
+        } else if (!peek.ok || peek.accounts.isEmpty()) {
+            say(peek.error.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.fx_backup_not_backup), error = true)
         } else {
             importZip = zip
             importPeek = peek
@@ -555,7 +558,7 @@ fun FxAccountScreen(back: () -> Unit) {
                 say(ctx.getString(R.string.fx_backup_imported, r.added, r.updated))
                 load()
             } else {
-                say(r?.error?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.fx_backup_failed), error = true)
+                say(if (r == null) ctx.getString(R.string.fx_core_failed) else r.error.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.fx_backup_failed), error = true)
             }
             backupBusy = false
         }
@@ -692,21 +695,22 @@ fun FxAccountScreen(back: () -> Unit) {
                 }
             }
 
-            // ---- Backup and restore
-            if (!loading && !coreFailed) {
+            // ---- Backup and restore: always shown; the buttons wait while the core is busy or down.
+            run {
+                val coreReady = !loading && !coreFailed
                 AppCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.fx_backup_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.primary)
                         Hint(stringResource(R.string.fx_backup_note))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (list.isNotEmpty()) {
-                                TonalPill(Ico.UP, stringResource(R.string.fx_backup_save), enabled = !backupBusy) {
+                                TonalPill(Ico.UP, stringResource(R.string.fx_backup_save), enabled = !backupBusy && coreReady) {
                                     exportPass = ""
                                     exportPass2 = ""
                                     exportAsk = true
                                 }
                             }
-                            TonalPill(Ico.DOWN, stringResource(R.string.fx_backup_restore), enabled = !backupBusy) {
+                            TonalPill(Ico.DOWN, stringResource(R.string.fx_backup_restore), enabled = !backupBusy && coreReady) {
                                 openLauncher.launch(arrayOf("*/*"))
                             }
                         }

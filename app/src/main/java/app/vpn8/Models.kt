@@ -94,7 +94,7 @@ data class Settings(
     val fxIpVersion: String = "auto",  // IP version used to reach Mozilla: auto, ipv4 or ipv6
     val fxFallback: Boolean = true,    // Firefox alone cannot reach Mozilla: try again through Aether
     val sniMode: String = "custom",    // MASQUE server name: "auto" (core picks the best), "base" (www.cloudflare.com) or "custom"
-    val sniList: String = "chatgpt.com\nspotify.com", // custom mode: any number of names, one per line (or comma separated)
+    val sniList: String = "chatgpt.com", // custom mode: any number of names, one per line (or comma separated)
     val fxPingFails: Int = 5,          // Firefox routes only: failed probes in a row before the link counts as dead
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
 )
@@ -263,7 +263,7 @@ object SettingsStore {
             prefs.edit().putInt("schema", 14).apply()
         }
         if (prefs.getInt("schema", 0) < 15) {
-            // The custom SNI list is now only chatgpt.com and spotify.com (discord.com removed).
+            // The custom SNI list is now only chatgpt.com.
             val cur = _flow.value
             if (cur.sniMode == "custom") {
                 val next = cur.copy(sniList = Settings().sniList)
@@ -271,6 +271,16 @@ object SettingsStore {
                 save(next)
             }
             prefs.edit().putInt("schema", 15).apply()
+        }
+        if (prefs.getInt("schema", 0) < 16) {
+            // Same reset again (in case the previous build already ran step 15): custom SNI = chatgpt.com only.
+            val cur = _flow.value
+            if (cur.sniMode == "custom") {
+                val next = cur.copy(sniList = Settings().sniList)
+                _flow.value = next
+                save(next)
+            }
+            prefs.edit().putInt("schema", 16).apply()
         }
     }
 

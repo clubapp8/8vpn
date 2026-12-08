@@ -349,7 +349,7 @@
     <string name="sni_base">پایه</string>
     <string name="sni_custom">سفارشی</string>
     <string name="sni_list">نام‌های SNI شما (هر خط یکی)</string>
-    <string name="sni_list_hint">chatgpt.com\nspotify.com</string>
+    <string name="sni_list_hint">chatgpt.com</string>
     <string name="sni_empty">دست‌کم یک نام معتبر بنویسید، مثلاً chatgpt.com. تا آن موقع حالت خودکار استفاده می‌شود.</string>
     <string name="sni_invalid">نام دامنه نیست (آی‌پی یا غلط املایی؟): %1$s</string>
     <string name="sni_one_note">یک نام: همان‌طور که هست و بدون هیچ آزمایشی فرستاده می‌شود.</string>

@@ -154,6 +154,9 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
     val live = st.phase == Phase.CONNECTED
 
     var panelOpen by remember { mutableStateOf(false) }
+    // Connected: the core tabs are locked, but the Firefox tab still opens the account button.
+    var fxPeek by remember { mutableStateOf(false) }
+    LaunchedEffect(idle) { if (idle) fxPeek = false }
     val panelShown = panelOpen && idle
 
     Column(
@@ -287,9 +290,12 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         Family.TOR to stringResource(R.string.core_tor),
                         Family.FIREFOX to stringResource(R.string.core_firefox)
                     ),
-                    s.route.family, idle
+                    if (!idle && fxPeek) Family.FIREFOX else s.route.family, idle, alwaysEnabled = Family.FIREFOX
                 ) { fam ->
-                    if (s.route.family != fam) up {
+                    if (!idle) {
+                        // Locked while connected: the Firefox tab only shows or hides the account button.
+                        if (fam == Family.FIREFOX) fxPeek = !fxPeek
+                    } else if (s.route.family != fam) up {
                         it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX })
                     }
                 }
@@ -308,6 +314,10 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                     else Icon8(Ico.CHEVRON, c.onSurfaceVariant, 20.dp, Modifier.rotate(chevron))
                 }
                 if (!idle) Hint(stringResource(R.string.locked_hint))
+                // Connected: the options above are locked, but adding a Firefox account must stay possible
+                // (Mozilla is filtered on many networks, so the account is made while another core is on).
+                // It shows when Firefox is the route, or when the person taps the Firefox tab.
+                if (!idle && (s.route.usesFirefox || fxPeek)) FxAccountRow(openFxAccount)
                 if (panelShown) {
                     Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         FamilyPanel(s.route.family, s, idle, openFxAccount)

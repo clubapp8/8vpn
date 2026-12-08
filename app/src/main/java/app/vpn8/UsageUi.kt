@@ -119,10 +119,37 @@ fun FxUsageCard(accounts: List<FxAccountInfo>) {
                         }
                     }
                 }
+
+                // Per account (all accounts view) and day by day, as plain numbers under the bars.
+                if (id == null && accounts.size > 1) {
+                    Text(stringResource(R.string.fx_usage_by_account), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.primary)
+                    accounts.forEach { a ->
+                        UsageLine(FxUsage.shortName(a.email), FxUsage.size(FxUsage.daily(ctx, a.id, range).sumOf { it.bytes }))
+                    }
+                }
+                val rows = days.asReversed().filter { it.bytes > 0L }.take(7)
+                if (rows.isNotEmpty()) {
+                    Text(stringResource(R.string.fx_usage_by_day), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.primary)
+                    rows.forEach { d -> UsageLine(dayName(d.key, locale), FxUsage.size(d.bytes)) }
+                }
             }
             Hint(stringResource(R.string.fx_usage_note))
         }
     }
+}
+
+@Composable
+private fun UsageLine(label: String, value: String) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun dayName(key: String, locale: Locale): String {
+    val date = runCatching { SimpleDateFormat("yyyyMMdd", Locale.US).parse(key) }.getOrNull() ?: return key
+    return SimpleDateFormat("EEE d MMM", locale).format(date)
 }
 
 private fun dayLabel(key: String, weekday: Boolean, locale: Locale): String {

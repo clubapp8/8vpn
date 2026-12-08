@@ -335,7 +335,12 @@
     <string name="fx_usage_peak">بیشترین %1$s</string>
     <string name="fx_usage_empty">هنوز مصرفی ثبت نشده. مصرف وقتی شمرده می‌شود که 8vpn با Firefox VPN وصل است.</string>
     <string name="fx_usage_note">مصرف از روی حجم باقی‌مانده هر اکانت حساب می‌شود؛ مصرف دستگاه‌های دیگر هم وقتی 8vpn تغییر را ببیند در نمودار می‌آید.</string>
+    <string name="fx_usage_by_account">به تفکیک اکانت</string>
+    <string name="fx_usage_by_day">روز به روز</string>
+    <string name="fx_account_today">مصرف امروز: %1$s</string>
     <string name="widget_description">اتصال، قطع اتصال و حجم باقی‌مانده</string>
+    <string name="widget_label_small">8 VPN (کوچک)</string>
+    <string name="widget_description_small">کوچک: اتصال و قطع اتصال</string>
     <string name="widget_week">۷ روز اخیر · %1$s</string>
     <string name="sni_mode">SNI (نام سرور در دست‌دادن MASQUE)</string>
     <string name="sni_auto">خودکار</string>

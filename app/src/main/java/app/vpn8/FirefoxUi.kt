@@ -131,7 +131,8 @@ fun FxLocationDialog(current: String, onPick: (String) -> Unit, onDismiss: () ->
     val lang = SettingsStore.current.language
     var q by remember { mutableStateOf("") }
     var list by remember { mutableStateOf(FxLocationCache.load(ctx)) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(Fx.cachedAccounts.value == null) }
+    remember { Fx.refresh(ctx) } // is there a stored account? known before the core answers
     var failed by remember { mutableStateOf(false) }
     var pinging by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -276,7 +277,7 @@ fun FxAccountScreen(back: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
-    var accounts by remember { mutableStateOf<List<FxAccountInfo>?>(null) }
+    var accounts by remember { mutableStateOf<List<FxAccountInfo>?>(Fx.cachedAccounts.value) }
     var threshold by remember { mutableFloatStateOf(95f) }
     var loading by remember { mutableStateOf(true) }
     var coreFailed by remember { mutableStateOf(false) }
@@ -315,12 +316,13 @@ fun FxAccountScreen(back: () -> Unit) {
         val r = Fx.withApi(ctx) { it.accountList() }
         coreFailed = r == null
         accounts = r?.accounts
+        if (r != null) Fx.cachedAccounts.value = r.accounts
         if (r != null) threshold = r.thresholdPercent.toFloat().coerceIn(50f, 100f)
         Fx.refresh(ctx)
     }
     fun reload() {
         scope.launch {
-            loading = true
+            if (accounts == null) loading = true // a refresh behind a list that is already shown must not blank the page
             load()
             loading = false
         }
@@ -565,55 +567,69 @@ fun FxAccountScreen(back: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val list = accounts.orEmpty()
             val needsSignIn = list.any { it.needsSignIn }
+            val hasStored by Fx.hasAccount.collectAsStateWithLifecycle()
 
             notice?.let { Hint(it, error = noticeError) }
 
-            if (loading && accounts == null) Hint(stringResource(R.string.fx_loading))
+            // A thin bar that keeps its height, so nothing below it moves when the loading ends.
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
+                if (loading && accounts == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             if (coreFailed && !loading) Hint(stringResource(R.string.fx_core_failed), error = true)
 
-            // ---- Add account / Add browser: always the first thing on the screen
-            val formOpen = !loading && !coreFailed && (list.isEmpty() || needsSignIn || addMore || flow != null)
-            if (!loading && !coreFailed && list.isNotEmpty() && !formOpen) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TonalPill(Ico.LOCK, stringResource(R.string.fx_add_another)) { addMore = true; email = ""; password = "" }
-                    TonalPill(Ico.GLOBE, stringResource(R.string.fx_add_browser)) { email = ""; password = ""; browserOpen = true }
-                }
-            }
-
-            // ---- Sign-in form right under it
-            if (formOpen) {
+            // ---- Add account and the sites (create an account, temporary mail) in one box, at the top.
+            // With nothing stored the form is there at once; it does not wait for the core to answer.
+            val nothingStored = accounts == null && !hasStored
+            val formOpen = !coreFailed && (nothingStored || (!loading && list.isEmpty()) || needsSignIn || addMore || flow != null)
+            if (!coreFailed) {
                 AppCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(R.string.fx_signin), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.primary)
-                        val f = flow
-                        if (f == null || f.step == "failed" || f.step == "cancelled") {
-                            val offerBrowser = f != null && fxBrowserMayHelp(f)
-                            if (f != null) {
-                                Hint(fxErrorText(ctx, f), error = true)
-                            }
-                            // The in-app sign-in did not work: Mozilla's own page may.
-                            if (offerBrowser) {
-                                Column(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.primary.copy(alpha = 0.10f)).padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(stringResource(R.string.fx_browser_offer), style = MaterialTheme.typography.bodySmall)
-                                    TonalPill(Ico.GLOBE, stringResource(R.string.fx_browser_signin)) { browserOpen = true }
+                        if (formOpen) {
+                            Text(stringResource(R.string.fx_signin), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.primary)
+                            val f = flow
+                            if (f == null || f.step == "failed" || f.step == "cancelled") {
+                                val offerBrowser = f != null && fxBrowserMayHelp(f)
+                                if (f != null) {
+                                    Hint(fxErrorText(ctx, f), error = true)
                                 }
-                            }
-                            TextRow(stringResource(R.string.fx_email), email, "name@example.com", keyboard = androidx.compose.ui.text.input.KeyboardType.Email) { email = it }
-                            TextRow(stringResource(R.string.fx_password), password, "", password = true) { password = it }
-                            TonalPill(Ico.LOCK, stringResource(R.string.fx_signin), enabled = !busy && email.isNotBlank() && password.isNotEmpty()) { start() }
-                            Hint(stringResource(R.string.fx_password_note))
-                            // Always there for anyone who prefers it (the box above already holds the button after a failure).
-                            if (!offerBrowser) {
-                                Text(stringResource(R.string.fx_or), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-                                TonalPill(Ico.GLOBE, stringResource(R.string.fx_browser_signin)) { browserOpen = true }
-                                Hint(stringResource(R.string.fx_browser_note))
+                                // The in-app sign-in did not work: Mozilla's own page may.
+                                if (offerBrowser) {
+                                    Column(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.primary.copy(alpha = 0.10f)).padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(stringResource(R.string.fx_browser_offer), style = MaterialTheme.typography.bodySmall)
+                                        TonalPill(Ico.GLOBE, stringResource(R.string.fx_browser_signin)) { browserOpen = true }
+                                    }
+                                }
+                                TextRow(stringResource(R.string.fx_email), email, "name@example.com", keyboard = androidx.compose.ui.text.input.KeyboardType.Email) { email = it }
+                                TextRow(stringResource(R.string.fx_password), password, "", password = true) { password = it }
+                                TonalPill(Ico.LOCK, stringResource(R.string.fx_signin), enabled = !busy && email.isNotBlank() && password.isNotEmpty()) { start() }
+                                Hint(stringResource(R.string.fx_password_note))
+                                // Always there for anyone who prefers it (the box above already holds the button after a failure).
+                                if (!offerBrowser) {
+                                    Text(stringResource(R.string.fx_or), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                                    TonalPill(Ico.GLOBE, stringResource(R.string.fx_browser_signin)) { browserOpen = true }
+                                    Hint(stringResource(R.string.fx_browser_note))
+                                }
+                            } else {
+                                FxStep(f, answer, { answer = it }, busy, ::send, ::cancel)
                             }
                         } else {
-                            FxStep(f, answer, { answer = it }, busy, ::send, ::cancel)
+                            Text(stringResource(R.string.fx_account_add), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.primary)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TonalPill(Ico.LOCK, stringResource(R.string.fx_add_another)) { addMore = true; email = ""; password = "" }
+                                TonalPill(Ico.GLOBE, stringResource(R.string.fx_add_browser)) { email = ""; password = ""; browserOpen = true }
+                            }
                         }
+
+                        // Sites: right under the sign-in, in the same box.
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+                        if (nothingStored || (!loading && list.isEmpty())) {
+                            Text(stringResource(R.string.fx_noacc_text), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        FxLinks()
+                        if (list.isNotEmpty()) Hint(stringResource(R.string.fx_multi_note))
                     }
                 }
             }
@@ -658,19 +674,6 @@ fun FxAccountScreen(back: () -> Unit) {
                             onValueChangeFinished = { saveThreshold() },
                         )
                         Hint(stringResource(R.string.fx_threshold_note))
-                    }
-                }
-            }
-
-            // ---- Sites (create an account, temporary mail) come after the accounts
-            if (!loading && !coreFailed) {
-                if (list.isEmpty()) FxNoAccountCard(openAccount = null)
-                else {
-                    AppCard {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FxLinks()
-                            Hint(stringResource(R.string.fx_multi_note))
-                        }
                     }
                 }
             }
@@ -838,6 +841,11 @@ private fun FxAccountItem(
         }
         a.quotaText().takeIf { it.isNotEmpty() }?.let {
             Text(stringResource(R.string.fx_data_left, it), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        }
+        if (!a.needsSignIn && !a.unlimited && a.limitBytes > 0) {
+            val uctx = LocalContext.current
+            val today = remember(a.id, a.remainingBytes) { FxUsage.daily(uctx, a.id, 1).lastOrNull()?.bytes ?: 0L }
+            Text(stringResource(R.string.fx_account_today, FxUsage.size(today)), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
         }
         if (!a.needsSignIn && a.reason.isNotBlank() && !a.status.equals("ready", ignoreCase = true)) {
             Hint(a.reason)

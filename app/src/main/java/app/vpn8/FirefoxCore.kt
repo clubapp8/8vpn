@@ -432,7 +432,18 @@ object Fx {
     /** True when at least one Firefox account is stored on this device. */
     val hasAccount = MutableStateFlow(false)
 
+    /** The account list as last read: the account screen opens with it at once and refreshes in the background. */
+    val cachedAccounts = MutableStateFlow<List<FxAccountInfo>?>(null)
+
     private var adhoc: FirefoxCore? = null
+    private var adhocUpstream: String? = null
+
+    /** "127.0.0.1:port" of the running tunnel's exit while a non-Firefox route is connected, else null. */
+    private fun liveUpstream(): String? {
+        val s = SettingsStore.current
+        if (Engine.status.value.phase != Phase.CONNECTED || s.route.usesFirefox) return null
+        return "127.0.0.1:${ArgBuilder.exitPort(s)}"
+    }
 
     fun dataDir(ctx: Context): File = File(ctx.filesDir, "firefox")
 
@@ -465,13 +476,22 @@ object Fx {
         if (running != null && running.alive) {
             return@withContext if (running.awaitApi(20_000)) block(running) else null
         }
+        // Connected through Aether, Psiphon or Tor: the app itself is outside the VPN, so the account
+        // calls to Mozilla (filtered on many networks) go through that tunnel's local SOCKS exit instead.
+        val up = liveUpstream()
         val c: FirefoxCore? = synchronized(this@Fx) {
             var cur = adhoc
+            if (cur != null && cur.alive && adhocUpstream != up) {
+                cur.stop()
+                adhoc = null
+                cur = null
+            }
             if (cur == null || !cur.alive) {
                 cur = FirefoxCore(ctx.applicationContext)
                 try {
-                    cur.start(SettingsStore.current, off = true)
+                    cur.start(SettingsStore.current, off = true, upstream = up)
                     adhoc = cur
+                    adhocUpstream = up
                 } catch (e: Exception) {
                     Engine.log("Could not start the Firefox core: ${e.message}")
                     cur = null

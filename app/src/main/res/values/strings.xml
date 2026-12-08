@@ -341,7 +341,12 @@
     <string name="fx_usage_peak">Peak %1$s</string>
     <string name="fx_usage_empty">No use recorded yet. It is counted while 8vpn is connected through Firefox VPN.</string>
     <string name="fx_usage_note">Counted from the data left on each account, so use from other devices shows up too once 8vpn sees the change.</string>
+    <string name="fx_usage_by_account">By account</string>
+    <string name="fx_usage_by_day">Day by day</string>
+    <string name="fx_account_today">Used today: %1$s</string>
     <string name="widget_description">Connect, disconnect and see the data left</string>
+    <string name="widget_label_small">8 VPN (small)</string>
+    <string name="widget_description_small">Small: connect and disconnect</string>
     <string name="widget_week">Last 7 days · %1$s</string>
     <string name="sni_mode">SNI (server name of the MASQUE handshake)</string>
     <string name="sni_auto">Auto</string>

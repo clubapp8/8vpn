@@ -93,8 +93,8 @@ data class Settings(
     val fxTransport: String = "h2",    // "h2" (HTTP/2) or "h3" (HTTP/3, QUIC)
     val fxIpVersion: String = "auto",  // IP version used to reach Mozilla: auto, ipv4 or ipv6
     val fxFallback: Boolean = true,    // Firefox alone cannot reach Mozilla: try again through Aether
-    val sniMode: String = "auto",      // MASQUE server name: "auto" (core picks the best), "base" (www.cloudflare.com) or "custom"
-    val sniList: String = "",          // custom mode: any number of names, one per line (or comma separated)
+    val sniMode: String = "custom",    // MASQUE server name: "auto" (core picks the best), "base" (www.cloudflare.com) or "custom"
+    val sniList: String = "chatgpt.com\ndiscord.com\nspotify.com", // custom mode: any number of names, one per line (or comma separated)
     val fxPingFails: Int = 5,          // Firefox routes only: failed probes in a row before the link counts as dead
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
 )
@@ -234,6 +234,19 @@ object SettingsStore {
             _flow.value = next
             save(next)
             prefs.edit().putInt("schema", 11).apply()
+        }
+        if (prefs.getInt("schema", 0) < 12) {
+            // The MASQUE server name now defaults to custom with chatgpt.com (auto could pick a name that
+            // the network cuts after the test). Only the old default (auto) is moved; a name the person
+            // chose themselves (base, or a custom list) stays.
+            val cur = _flow.value
+            if (cur.sniMode == "auto") {
+                val d = Settings()
+                val next = cur.copy(sniMode = d.sniMode, sniList = d.sniList)
+                _flow.value = next
+                save(next)
+            }
+            prefs.edit().putInt("schema", 12).apply()
         }
     }
 

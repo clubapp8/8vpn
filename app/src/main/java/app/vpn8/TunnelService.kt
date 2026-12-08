@@ -50,7 +50,9 @@ class TunnelService : VpnService() {
     private var hevOn = false
     private var t2sOn = false
     private var sbOn = false
-    private var foreground = false
+    @Volatile private var foreground = false
+    /** Serialises every notify / stopForeground so a late redraw cannot re-post the notification after it was removed. */
+    private val notifLock = Any()
     private var stopping = false
     @Volatile private var rescanRequested = false
     @Volatile private var networkChanged = false
@@ -78,7 +80,13 @@ class TunnelService : VpnService() {
         scope.launch {
             kotlinx.coroutines.flow.combine(Engine.status, Engine.paused, Engine.fxLeft, Engine.fxAccount) { _, _, _, _ -> 0 }
                 .collect {
-                    if (foreground) nm.notify(NOTIF_ID, notification(textFor(Engine.status.value)))
+                    synchronized(notifLock) {
+                        // Never redraw once the session is over: a notify() after stopForeground() would
+                        // leave a stale "Disconnected" notification that nothing removes.
+                        if (foreground && Engine.status.value.phase != Phase.IDLE) {
+                            nm.notify(NOTIF_ID, notification(textFor(Engine.status.value)))
+                        }
+                    }
                     VpnWidget.refresh(this@TunnelService)
                     VpnShortcuts.update(this@TunnelService)
                 }
@@ -106,6 +114,10 @@ class TunnelService : VpnService() {
     override fun onDestroy() {
         scope.cancel()
         teardownBlocking()
+        synchronized(notifLock) {
+            foreground = false
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+        }
         super.onDestroy()
     }
 
@@ -189,8 +201,11 @@ class TunnelService : VpnService() {
         Engine.status.value = Status(Phase.IDLE, error = error)
         VpnWidget.refresh(this)
         VpnShortcuts.update(this)
-        foreground = false
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        synchronized(notifLock) {
+            foreground = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+        }
         stopSelf()
     }
 

@@ -94,7 +94,7 @@ data class Settings(
     val fxIpVersion: String = "auto",  // IP version used to reach Mozilla: auto, ipv4 or ipv6
     val fxFallback: Boolean = true,    // Firefox alone cannot reach Mozilla: try again through Aether
     val sniMode: String = "custom",    // MASQUE server name: "auto" (core picks the best), "base" (www.cloudflare.com) or "custom"
-    val sniList: String = "chatgpt.com\ndiscord.com\nspotify.com\nwww.cloudflare.com", // custom mode: any number of names, one per line (or comma separated)
+    val sniList: String = "chatgpt.com\ndiscord.com\nspotify.com", // custom mode: any number of names, one per line (or comma separated)
     val fxPingFails: Int = 5,          // Firefox routes only: failed probes in a row before the link counts as dead
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
 )
@@ -249,15 +249,18 @@ object SettingsStore {
             prefs.edit().putInt("schema", 12).apply()
         }
         if (prefs.getInt("schema", 0) < 13) {
-            // www.cloudflare.com is now the 4th name of the default custom list. Only the untouched old
-            // default list is extended; a list the person edited stays as it is.
+            prefs.edit().putInt("schema", 13).apply()
+        }
+        if (prefs.getInt("schema", 0) < 14) {
+            // www.cloudflare.com is no longer in the default custom list. Only the untouched list that
+            // had it as its 4th name is shortened; a list the person edited stays as it is.
             val cur = _flow.value
-            if (cur.sniMode == "custom" && Sni.names(cur.sniList) == listOf("chatgpt.com", "discord.com", "spotify.com")) {
+            if (cur.sniMode == "custom" && Sni.names(cur.sniList) == listOf("chatgpt.com", "discord.com", "spotify.com", "www.cloudflare.com")) {
                 val next = cur.copy(sniList = Settings().sniList)
                 _flow.value = next
                 save(next)
             }
-            prefs.edit().putInt("schema", 13).apply()
+            prefs.edit().putInt("schema", 14).apply()
         }
     }
 

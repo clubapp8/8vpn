@@ -355,7 +355,7 @@
     <string name="sni_base">Base</string>
     <string name="sni_custom">Custom</string>
     <string name="sni_list">Your SNI names (one per line)</string>
-    <string name="sni_list_hint">chatgpt.com\ndiscord.com\nspotify.com\nwww.cloudflare.com</string>
+    <string name="sni_list_hint">chatgpt.com\ndiscord.com\nspotify.com</string>
     <string name="sni_empty">Add at least one valid name, for example chatgpt.com. Until then Auto is used.</string>
     <string name="sni_invalid">Not a domain name (an IP address, a typo?): %1$s</string>
     <string name="sni_one_note">One name: it is sent as it is, without any test.</string>

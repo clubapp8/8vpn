@@ -19,6 +19,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -122,7 +123,23 @@ func dropStaleUpstream(path, listen, upstream string) {
 	}
 }
 
+// freeLoopback returns a loopback address with a free port.
+func freeLoopback() string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "127.0.0.1:1825"
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
 func run(dataDir, listen, country, transport, ipVersion, upstream string, off, verbose bool) error {
+	// Account management behind a live tunnel is started with the tunnel's own exit as upstream, and
+	// that exit can be the very port this core was told to listen on. The core refuses an upstream
+	// that is its own proxy, so it listens elsewhere then (with -off its proxy stays closed anyway).
+	if upstream != "" && strings.TrimSpace(upstream) == strings.TrimSpace(listen) {
+		listen = freeLoopback()
+	}
 	paths, err := service.ResolveDataPaths(dataDir)
 	if err != nil {
 		return err

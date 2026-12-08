@@ -4,6 +4,7 @@
 
 **[English](README.md) · [فارسی](README.fa.md) · [日本語](#japanese)**
 
+[![Latest release](https://img.shields.io/github/v/release/clubapp8/8vpn?label=latest%20release&logo=github)](https://github.com/clubapp8/8vpn/releases/latest)
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Version](https://img.shields.io/badge/version-8.8-brightgreen)
@@ -22,6 +23,10 @@
 Jetpack Compose と Material 3 で作られており、デフォルトはダークテーマで、英語とペルシア語（RTL）に対応しています。
 
 📢 Telegram チャンネル：<https://t.me/Clubapp8>
+
+## 最新リリース
+
+⬇️ **[最新バージョンをダウンロード](https://github.com/clubapp8/8vpn/releases/latest)**：GitHub の最新リリースが開きます。APK ファイルは *Assets* にあります。
 
 ## 機能
 

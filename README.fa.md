@@ -1,9 +1,10 @@
 <div align="center">
 
-<img src="banners/github-banner-en.png" alt="8 VPN" width="100%">
+<img src="banners/github-banner-fa.png" alt="8 VPN" width="100%">
 
 **[English](README.md) · فارسی · [日本語](README.ja.md)**
 
+[![Latest release](https://img.shields.io/github/v/release/clubapp8/8vpn?label=latest%20release&logo=github)](https://github.com/clubapp8/8vpn/releases/latest)
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Version](https://img.shields.io/badge/version-8.8-brightgreen)
@@ -16,14 +17,16 @@
 
 <div dir="rtl" align="right">
 
-<img src="banners/github-banner-fa.png" alt="8 VPN" width="100%">
-
 # 8 VPN — فارسی
 
 یک کلاینت سبک VPN برای اندروید، ساخته‌شده روی هسته‌ی **Aether**، با **sing-box** (کتابخانه‌ی libbox) به‌عنوان موتور پیش‌فرض TUN و **hev-socks5-tunnel** به‌عنوان جایگزین.
 با Jetpack Compose و Material 3، پیش‌فرض تیره، با رابط فارسی (راست‌به‌چپ) و انگلیسی.
 
 📢 کانال تلگرام: <https://t.me/Clubapp8>
+
+## آخرین ریلیز
+
+⬇️ **[دانلود آخرین نسخه](https://github.com/clubapp8/8vpn/releases/latest)**: آخرین ریلیز گیت‌هاب باز می‌شود و فایل‌های APK در بخش *Assets* هستند.
 
 ## امکانات
 

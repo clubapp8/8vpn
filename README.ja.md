@@ -2,7 +2,7 @@
 
 <img src="banners/github-banner-en.png" alt="8 VPN" width="100%">
 
-**[English](README.md#english) · [فارسی](README.md#فارسی) · [日本語](#japanese)**
+**[English](README.md) · [فارسی](README.fa.md) · [日本語](#japanese)**
 
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)

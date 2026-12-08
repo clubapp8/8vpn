@@ -25,6 +25,12 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
 
 ## 機能
 
+- **Firefox VPN**（8.8 の新機能）：Aether、Psiphon、Tor に続く4つ目のコア。ご自身の無料の Firefox アカウントでサインインします（アカウントの作成用に、アプリは <https://accounts.mozilla.org>、<https://accounts.firefox.com>、および一時メールの <https://boomlify.com> へのリンクを表示します）。サーバーは自動、高速、または選んだ国から選択できます。単独で動作（**Firefox**）するほか、Aether の背後でも動作します（**Aether → Firefox**：Mozilla へは Aether 経由で接続され、その際は HTTP/2 が使われます）。サーバーの選択肢（自動 / 高速 / 国指定）は同じです。
+  - **ブラウザでサインイン**：サインインフォームが拒否された場合（Mozilla のセキュリティチェック、ブロックされたネットワーク、Google/Apple アカウントなど）、アプリ内で Mozilla 自身のサインインページを開けます。フォームの下のボタンからいつでも開けます。パスワードがアプリに渡ることはありません。
+  - **アカウント管理**：順序（上/下）、アカウントごとのオン/オフ、データの更新、接続中の「今すぐ使う」、次のアカウントに切り替わるデータ使用率（％）。
+  - **日別使用量チャート**：アカウントごと（またはすべて合計、7日または30日）。各アカウントの残りデータから算出します。シンプルな Canvas に描画した明るい色の棒グラフです。
+  - **データ残量アラート**：アカウントが設定した割合（デフォルトは 90%）を超えたときと、アクティブなアカウントが切り替わったときに通知します。常駐通知にも残りデータが表示されます。
+  - **アカウントのバックアップと復元**：デバイス間で移行できます。システムのファイルピッカーで保存し、自分で決めたパスワードでロックされます（AES-256-GCM）。
 - **2つのモード**：VPN（デバイス全体の通信がトンネルを通ります）またはプロキシのみ（ローカルの SOCKS5 と、オプションの HTTP プロキシ）。VPN / プロキシの切り替えとルートの切り替えは **Settings** にあるため、ホーム画面はすっきりしたままです。
 - **ルートの切り替え**：Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ、および逆方向のルート（Psiphon → MASQUE、Tor → MASQUE）。
   Aether のプロトコル：MASQUE、WireGuard、WARP-in-MASQUE（Gool）、WARP-in-WARP（Gool classic）、MASQUE-in-MASQUE。Psiphon ではリージョンとモードを選択でき、Tor には **カスタムブリッジ** を含むブリッジのオプションがあります（obfs4 と webtunnel の行を固定サイズのスクロール可能なボックスに入力でき、Telegram ボット @GetBridgesBot からブリッジを取得して貼り付けるボタンもあります）。
@@ -39,6 +45,7 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
 - **ライブ情報**：ping、ダウンロード/アップロード速度、リンク速度、国旗付きの出口 IP、最後に切断された理由、コピーや共有ができるログ。
 - **アップデートの確認**：About 画面から GitHub の最新リリースを確認します。自動で何かをダウンロードしたりインストールしたりすることはありません。
 - **折りたたみ式の設定**：General、Split tunneling、Core and protocol、Routing、Psiphon、Tor、Share SOCKS5 and HTTP、Advanced、Clear cache がそれぞれ独立したセクションになっており、Settings の上部にログボタンがあります。
+- **ホーム画面ウィジェット**（接続 / 切断、残りデータ、7日間のミニチャート）と、アプリアイコンの**長押しショートカット**（接続 / 切断）。
 - クイック設定タイル（ステータスバーから VPN を切り替え）、起動時の自動開始、バッテリー最適化へのショートカット、ダイナミックカラー（Android 12 以降）、ダーク / ライトテーマ。
 - 完全な RTL サポートを備えた英語とペルシア語の UI。
 
@@ -77,14 +84,16 @@ Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / 
 | **Psiphon** (psiphon-tunnel-core) | 検閲回避ルート | <https://github.com/Psiphon-Labs/psiphon-tunnel-core> | GPL-3.0 |
 | **Tor** | オニオンルーティングのルート | <https://www.torproject.org> | BSD-3-Clause |
 | **Lyrebird** | Tor のプラガブルトランスポート（obfs4、webtunnel） | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
-| **Firefox VPN core** (arman-vpn-client by armanlife) | Firefox VPN ルート | <https://github.com/armanlife/arman-vpn-client> | GPL-3.0 |
+| **Firefox VPN core** (arman-vpn-client by armanlife、Mozilla のサーバーを使用) | Firefox VPN ルート | <https://github.com/armanlife/arman-vpn-client> | GPL-3.0 |
 | **hev-socks5-tunnel** | フォールバック用の TUN → SOCKS5 エンジン | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > 最新のライセンス条件は、各上流リポジトリで確認してください。
 
 ## 注意事項
 
+- Firefox VPN は非公式のクライアントです。Firefox と Mozilla は Mozilla の商標であり、8 VPN は Mozilla が作成または承認したものではありません。利用が許可されているアカウントのみを使用し、Mozilla の利用規約に従ってください。
 - Aether は AGPL-3.0 のため、このプロジェクトも AGPL-3.0 です（[LICENSE](LICENSE) を参照）。
+- Firefox VPN コア（armanlife の arman-vpn-client、GPL-3.0）は、ワークフローが上流からダウンロードしてビルドします。このリポジトリに含まれるのは小さなランナー（`fxcore/main.go`）だけです。アプリ内では Settings → Firefox VPN と About にクレジットを表記しています。
 - Aether の商標ポリシーでは、派生製品に独自の名前とブランドを使うよう求めているため、アプリの名前は **8 VPN** とし、コアはクレジットとしてのみ記載しています。
 - Psiphon のリージョン一覧は静的なもので、実際に利用できるリージョンは Psiphon のサーバーによって異なります。
 - カスタムの Tor ブリッジは obfs4、webtunnel、プレーンブリッジのみに対応しており、それ以外のトランスポートはスキップされます。

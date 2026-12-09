@@ -135,6 +135,7 @@ class TunnelService : VpnService() {
         networkChanged = false
         psiSlot = 0
         fxChained = false
+        clearCacheIfNewNetwork()
         watchNetwork()
         job = scope.launch { run(s) }
     }
@@ -287,11 +288,15 @@ class TunnelService : VpnService() {
                 Engine.exitCountry.value = null
                 Engine.speedBps.value = null
                 if (networkChanged) {
-                    // Wi-Fi <-> mobile data (or a new Wi-Fi): the old sockets are dead, so reconnect at
-                    // once with quick reconnect instead of waiting for the pings to fail.
+                    // Wi-Fi <-> mobile data (or a new Wi-Fi / another SIM): the old sockets are dead,
+                    // and the gateway and server name that suited the old network may be a poor
+                    // (or blocked) choice on the new one, so reconnect at once with a fresh scan
+                    // and without the saved server name.
                     networkChanged = false
-                    Engine.log("Network changed: reconnecting right away")
+                    forceFresh = true
+                    Engine.log("Network changed: reconnecting right away with a fresh scan")
                     stopCore()
+                    clearAetherSniCache()
                     delay(s.retryMs())
                     continue
                 }
@@ -299,6 +304,7 @@ class TunnelService : VpnService() {
                     Engine.lastReason.value = getString(R.string.reason_rescan)
                     rescanRequested = false
                     forceFresh = true
+                    clearAetherSniCache()
                     Engine.log("Rescan requested: restarting the core with a fresh scan")
                     stopCore()
                     delay(1000)
@@ -690,6 +696,10 @@ class TunnelService : VpnService() {
                     Engine.lastReason.value = getString(R.string.reason_network)
                     Engine.log("Default network changed")
                     networkChanged = true
+                } else if (prev != null && prev != network) {
+                    // Still connecting (or paused) when the network changed: the saved gateway and server
+                    // name belong to the old network, so they are cleared here as well.
+                    clearAetherSniCache()
                 }
             }
         }
@@ -698,6 +708,47 @@ class TunnelService : VpnService() {
             netCb = cb
         } catch (e: Exception) {
             Engine.log("Network watcher unavailable: ${e.message}")
+        }
+    }
+
+    /**
+     * Forgets what the core saved for the old network: the last working gateway and the server name
+     * (SNI) that passed the test there (`aether-lastconn*.toml`, `aether-sni*.toml` in the core folder),
+     * so the next start scans and tests again instead of trusting a choice made on another network.
+     * Accounts, Psiphon and Tor data are not touched. The core never needs these files to exist.
+     */
+    private fun clearAetherSniCache() {
+        runCatching {
+            File(filesDir, "aether").listFiles()?.forEach {
+                if (it.isFile && (it.name.startsWith("aether-lastconn") || it.name.startsWith("aether-sni"))) it.delete()
+            }
+        }
+    }
+
+    /**
+     * A session that starts on a network other than the one of the previous session (new Wi-Fi, another
+     * SIM, Wi-Fi after mobile data) begins with that cache cleared. Same network: the cache is kept,
+     * so a quick reconnect still works.
+     */
+    private fun clearCacheIfNewNetwork() {
+        runCatching {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val net = cm.activeNetwork ?: return
+            val caps = cm.getNetworkCapabilities(net)
+            val kind = when {
+                caps == null -> "?"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "eth"
+                else -> "other"
+            }
+            val sig = "$kind:${net.networkHandle}"
+            val sp = getSharedPreferences("net_state", MODE_PRIVATE)
+            if (sp.getString("last", null) != sig) {
+                clearAetherSniCache()
+                Engine.log("New network: saved gateway and server name cleared")
+            }
+            sp.edit().putString("last", sig).apply()
         }
     }
 

@@ -112,7 +112,7 @@ object SingBox {
         if (!s.route.usesFirefox) {
             // Aether carries UDP, which saves the TCP handshake on every lookup (apps like Instagram
             // resolve many CDN names). Psiphon / Tor exits carry TCP only.
-            val type = if (s.route.slow) "tcp" else "udp"
+            val type = if (s.fastDns && !s.route.slow) "udp" else "tcp"
             return JSONObject().put("type", type).put("tag", "remote").put("server", dns).put("detour", "proxy")
         }
         // Public resolvers that answer DoH on their IP address; anything else falls back to Cloudflare.

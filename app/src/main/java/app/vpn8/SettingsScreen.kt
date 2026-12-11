@@ -95,6 +95,7 @@ fun SettingsScreen(
                 Field(stringResource(R.string.tun_engine)) {
                     Chips(listOf("singbox" to "sing-box", "hev" to "hev-socks5-tunnel", "hev-tcp" to "hev (TCP only)"), s.tunEngine) { v -> up { it.copy(tunEngine = v) } }
                 }
+                SwitchRow(stringResource(R.string.fast_dns), s.fastDns) { v -> up { it.copy(fastDns = v) } }
                 SwitchRow(stringResource(R.string.auto_start), s.autoStart) { v -> up { it.copy(autoStart = v) } }
                 ActionRow(Ico.BOLT, stringResource(R.string.tile_add)) {
                     if (Build.VERSION.SDK_INT >= 33) {

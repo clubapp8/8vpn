@@ -110,7 +110,10 @@ object SingBox {
      */
     private fun dnsServer(s: Settings, dns: String): JSONObject {
         if (!s.route.usesFirefox) {
-            return JSONObject().put("type", "tcp").put("tag", "remote").put("server", dns).put("detour", "proxy")
+            // Aether carries UDP, which saves the TCP handshake on every lookup (apps like Instagram
+            // resolve many CDN names). Psiphon / Tor exits carry TCP only.
+            val type = if (s.route.slow) "tcp" else "udp"
+            return JSONObject().put("type", type).put("tag", "remote").put("server", dns).put("detour", "proxy")
         }
         // Public resolvers that answer DoH on their IP address; anything else falls back to Cloudflare.
         val dohByIp = setOf("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112")
@@ -118,7 +121,7 @@ object SingBox {
             .put("server", if (dns in dohByIp) dns else "1.1.1.1").put("detour", "proxy")
     }
 
-    /** sing-box configuration for one session. [dns] is the resolver reached through the proxy over TCP. */
+    /** sing-box configuration for one session. [dns] is the resolver reached through the proxy. */
     fun buildConfig(s: Settings, port: Int, v6: Boolean, dns: String): String {
         val addresses = JSONArray().put("198.18.0.1/32")
         if (v6) addresses.put("fc00::1/128")

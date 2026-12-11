@@ -314,13 +314,13 @@ class TunnelService : VpnService() {
                 // followed by a fresh scan instead of reusing it (same rule as the Windows app).
                 if (s.freshAfterDrop) forceFresh = true
                 // The link died after being up. QUIC (h3) is often cut by the network after a few
-                // seconds, so a dropped h3 link falls back to h2. An h2 link stays on h2: h3 often
-                // cannot connect at all on Iranian networks.
-                if (s.route.family == Family.AETHER && !s.route.noWarp && s.carrier == "h3" &&
+                // seconds, so alternate between h3 and h2 on each drop to find one that stays up.
+                if (s.route.family == Family.AETHER && !s.route.noWarp &&
                     (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM)
                 ) {
-                    Engine.log("Link dropped. Trying H2 on the next attempt")
-                    s = s.copy(carrier = "h2")
+                    val next = if (s.carrier == "h3") "h2" else "h3"
+                    Engine.log("Link dropped. Trying ${next.uppercase()} on the next attempt")
+                    s = s.copy(carrier = next)
                 }
             } else {
                 val fatal = fxFatal

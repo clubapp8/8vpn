@@ -366,5 +366,4 @@
     <string name="sni_auto_note">The core tests its own list of names and uses the best one that passes (works on networks that block www.cloudflare.com).</string>
     <string name="ok">OK</string>
     <string name="fx_error_title">Firefox account error</string>
-    <string name="fast_dns">Fast DNS (UDP) - from next connection</string>
 </resources>

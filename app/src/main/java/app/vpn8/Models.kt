@@ -55,7 +55,6 @@ data class Settings(
     val scan: String = "turbo",
     val noize: String = "default",
     val quickReconnect: Boolean = true,
-    val fastDns: Boolean = false, // sing-box on Aether routes: ask DNS over UDP instead of TCP
     val maxTries: Int = DEFAULT_MAX_TRIES,           // connection attempts before giving up
     val retryDelayMs: Int = DEFAULT_RETRY_DELAY_MS,  // pause between two attempts
     val pingFails: Int = 3,        // failed probes in a row before the link counts as dead
@@ -182,7 +181,7 @@ object SettingsStore {
             val d = Settings()
             val next = _flow.value.copy(
                 route = d.route, protocol = d.protocol, carrier = d.carrier,
-                quickReconnect = d.quickReconnect, fastDns = d.fastDns, tunEngine = d.tunEngine,
+                quickReconnect = d.quickReconnect, tunEngine = d.tunEngine,
             )
             _flow.value = next
             save(next)
@@ -202,7 +201,7 @@ object SettingsStore {
             val next = _flow.value.copy(
                 route = d.route, protocol = d.protocol, carrier = d.carrier,
                 scan = d.scan, noize = d.noize, ipVersion = d.ipVersion,
-                quickReconnect = d.quickReconnect, fastDns = d.fastDns, freshAfterDrop = d.freshAfterDrop,
+                quickReconnect = d.quickReconnect, freshAfterDrop = d.freshAfterDrop,
                 maxTries = d.maxTries, retryDelayMs = d.retryDelayMs,
                 pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
                 sniMode = d.sniMode, sniList = d.sniList,
@@ -353,7 +352,6 @@ object SettingsStore {
             scan = str("scan", d.scan),
             noize = str("noize", d.noize),
             quickReconnect = prefs.getBoolean("quickReconnect", d.quickReconnect),
-            fastDns = prefs.getBoolean("fastDns", d.fastDns),
             maxTries = prefs.getInt("maxTries", d.maxTries),
             retryDelayMs = prefs.getInt("retryDelayMs", d.retryDelayMs),
             pingFails = prefs.getInt("pingFails", d.pingFails),
@@ -406,7 +404,7 @@ object SettingsStore {
             .putBoolean("autoStart", s.autoStart).putBoolean("keepAwake", s.keepAwake)
             .putString("route", s.route.name).putString("protocol", s.protocol.name)
             .putString("carrier", s.carrier).putString("scan", s.scan).putString("noize", s.noize)
-            .putBoolean("quickReconnect", s.quickReconnect).putBoolean("fastDns", s.fastDns).putString("ipVersion", s.ipVersion)
+            .putBoolean("quickReconnect", s.quickReconnect).putString("ipVersion", s.ipVersion)
             .putInt("maxTries", s.maxTries).putInt("retryDelayMs", s.retryDelayMs)
             .putInt("pingFails", s.pingFails).putInt("pingIntervalSec", s.pingIntervalSec)
             .putInt("tunMtu", s.tunMtu).putInt("tcpBufferKb", s.tcpBufferKb)

@@ -90,7 +90,7 @@ private fun fmtRate(b: Long): String = when {
 /** Core tabs of the home screen. */
 private enum class HomeTab(val family: Family) {
     AETHER(Family.AETHER), PSIPHON(Family.PSIPHON), TOR(Family.TOR),
-    FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP)
+    FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP), V2RAY(Family.V2RAY)
 }
 
 /** The version written under the Aether tab. */
@@ -294,6 +294,21 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             }
         }
 
+        if (s.route.usesV2ray) {
+            Spacer(Modifier.height(10.dp))
+            var page by remember { mutableStateOf(false) }
+            var before by remember { mutableStateOf("") }
+            V2rayRow(enabled = st.phase != Phase.STOPPING) {
+                before = V2Store.load(ctx).selected
+                page = true
+            }
+            if (page) V2rayPage {
+                page = false
+                // Another choice while connected: start again with it.
+                if (!idle && V2Store.load(ctx).selected != before) TunnelService.relocate(ctx)
+            }
+        }
+
         if (s.route.usesLantern) {
             Spacer(Modifier.height(10.dp))
             LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle) {
@@ -318,7 +333,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             AppCard {
                 Text(
                     stringResource(R.string.proxy_info, "127.0.0.1:${s.socksPort}") +
-                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) s.socksPort else s.httpPort}") else "",
+                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray) s.socksPort else s.httpPort}") else "",
                     modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace
                 )
             }
@@ -376,7 +391,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         if (tab == HomeTab.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
                         else if (tab == currentTab) fxPeek = false
                     } else up {
-                        val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN }
+                        val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN; Family.V2RAY -> Route.V2RAY }
                         it.copy(route = route)
                     }
                 }
@@ -394,7 +409,8 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         listOf(
                             HomeTab.FIREFOX to stringResource(R.string.core_firefox),
                             HomeTab.OPENRUNG to stringResource(R.string.core_openrung),
-                            HomeTab.LANTERN to stringResource(R.string.core_lantern)
+                            HomeTab.LANTERN to stringResource(R.string.core_lantern),
+                            HomeTab.V2RAY to stringResource(R.string.core_v2ray)
                         ),
                         selectedTab, idle, stillEnabled, tabVersions, pickTab
                     )
@@ -544,6 +560,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             }
             Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
         }
+        Family.V2RAY -> Text(stringResource(R.string.v2_hint), style = MaterialTheme.typography.bodySmall)
         Family.WARP -> WarpQuickPanel(enabled) {
             SettingsJump.section = "warp"
             openSettings()
@@ -558,6 +575,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
         Family.OPENRUNG -> "openrung" to R.string.core_openrung
         Family.LANTERN -> "lantern" to R.string.core_lantern
         Family.WARP -> null
+        Family.V2RAY -> null
     }
     if (section != null) {
         val (id, name) = section
@@ -588,15 +606,22 @@ internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: (
 /** --handshake-via of Aether: which helper, and where it is (Home panel and Settings). */
 @Composable
 internal fun HelperFields(s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
+    var v2Page by remember { mutableStateOf(false) }
     Field(stringResource(R.string.helper_title)) {
         Chips(
-            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern", "tor" to "Tor", "firefox" to "Firefox"),
+            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern", "tor" to "Tor", "firefox" to "Firefox", "v2ray" to "V2Ray"),
             s.hvMode, enabled
-        ) { v -> up { it.copy(hvMode = v) } }
+        ) { v ->
+            up { it.copy(hvMode = v) }
+            // Tapping V2Ray opens its proxy page at once.
+            if (v == "v2ray") v2Page = true
+        }
     }
+    if (v2Page) V2rayPage { v2Page = false }
     if (s.hvMode != "off") {
         HelperLocation(s, enabled, idle = enabled, inPanel = true) {}
         // Tor needs its bridges and Firefox VPN its server and account.
+        if (s.hvMode == "v2ray") V2rayRow(enabled) { v2Page = true }
         if (s.hvMode == "tor") {
             TorBridgePanel(s, enabled)
             Hint(stringResource(R.string.helper_tor_hint))

@@ -520,7 +520,7 @@ fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, stat
 fun ShareBox(s: Settings, phase: Phase) {
     val ctx = LocalContext.current
     val exitPort = ArgBuilder.exitPort(s)
-    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) exitPort else s.httpPort
+    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray) exitPort else s.httpPort
     val socksAll = Hosts.clean(s.socksHost) == "0.0.0.0"
     val httpAll = Hosts.clean(s.httpHost) == "0.0.0.0"
     val socksLocalOk = !s.socksShare || socksAll

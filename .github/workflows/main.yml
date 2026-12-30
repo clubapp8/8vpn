@@ -391,7 +391,8 @@ jobs:
         run: |
           version="${SINGBOX_REF#v}"
           flags="-X github.com/sagernet/sing-box/constant.Version=${version} -s -w -buildid= -checklinkname=0"
-          tags="with_utls,badlinkname,tfogo_checklinkname0"
+          # QUIC, WireGuard and gVisor are for the V2Ray handshake helper (Hysteria, TUIC, WireGuard).
+          tags="with_gvisor,with_quic,with_wireguard,with_utls,badlinkname,tfogo_checklinkname0"
           out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
           mkdir -p "$out"
           CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \

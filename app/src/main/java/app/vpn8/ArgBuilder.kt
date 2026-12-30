@@ -35,7 +35,7 @@ object ArgBuilder {
             Route.AETHER_TOR -> a += "--tor"
             Route.TOR_ONLY -> a += "--tor-only"
             Route.TOR_REVERSE -> a += "--tor-reverse"
-            Route.AETHER, Route.AETHER_FIREFOX, Route.FIREFOX, Route.WARP, Route.OPENRUNG, Route.AETHER_OPENRUNG, Route.LANTERN -> {}
+            Route.AETHER, Route.AETHER_FIREFOX, Route.FIREFOX, Route.WARP, Route.OPENRUNG, Route.AETHER_OPENRUNG, Route.LANTERN, Route.V2RAY -> {}
         }
 
         if (!r.noWarp) {

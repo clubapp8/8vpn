@@ -20,6 +20,7 @@ import android.widget.Toast
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import hev.htproxy.TProxyService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -391,11 +392,12 @@ class TunnelService : VpnService() {
 
     private suspend fun run(base: Settings) {
         var s = base
+        V2rayCore.newSession()
         // orcore and lancore listen on loopback only; other devices reach them through "share all".
-        val loopbackOnly = s.route.usesOpenRung || s.route.usesLantern
+        val loopbackOnly = s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray
         LocalHost.host = if (loopbackOnly) "127.0.0.1" else s.localHost()
         if (loopbackOnly && (s.socksShare || s.httpShare)) {
-            Engine.log("${if (s.route.usesLantern) "Lantern" else "OpenRung"}: SOCKS/HTTP sharing is not available, use \"share all\"")
+            Engine.log("${if (s.route.usesLantern) "Lantern" else if (s.route.usesV2ray) "V2Ray" else "OpenRung"}: SOCKS/HTTP sharing is not available, use \"share all\"")
         }
         val port = ArgBuilder.exitPort(s)
         curPort = port
@@ -416,7 +418,7 @@ class TunnelService : VpnService() {
             add(s.socksPort)
             if (s.route.usesPsiphon && s.route != Route.PSIPHON_ONLY) add(PSIPHON_PORT)
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
-            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung && !s.route.usesLantern) add(s.httpPort)
+            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung && !s.route.usesLantern && !s.route.usesV2ray) add(s.httpPort)
             if (s.helperActive && s.hvMode != "psiphon") add(AETHER_HV_PORT)
             if (s.route == Route.AETHER_FIREFOX || s.route == Route.AETHER_OPENRUNG || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
@@ -469,6 +471,8 @@ class TunnelService : VpnService() {
                 Engine.status.value = Status(Phase.CONNECTED)
                 Engine.log("Connected via ${s.activeLabel()}")
                 scope.launch { fetchExit(port) }
+                // Subscriptions older than a day are updated now, through this connection.
+                scope.launch(Dispatchers.IO) { V2Subs.refreshStale(this@TunnelService) }
                 // Have the location list ready before the screen is opened.
                 if (s.route.usesOpenRung) scope.launch(Dispatchers.IO) { OpenRungRelays.refreshIfStale(this@TunnelService) }
                 if (s.route.usesFirefox) scope.launch { pollFxQuota() }
@@ -522,6 +526,8 @@ class TunnelService : VpnService() {
                 // The gateway that just dropped is often the very one being throttled, so a drop is
                 // followed by a fresh scan instead of reusing it (same rule as the Windows app).
                 if (s.freshAfterDrop) forceFresh = true
+                // V2Ray (on its own or as the handshake helper): test the proxies again first.
+                if (s.route.usesV2ray || (s.helperActive && s.hvMode == "v2ray")) V2rayCore.rescanDue = true
                 // The link died after being up. QUIC (h3) is often cut by the network after a few
                 // seconds, so fall back to h2. h2 is never switched to h3.
                 if (s.route.family == Family.AETHER && !s.route.noWarp &&
@@ -631,6 +637,13 @@ class TunnelService : VpnService() {
         if (s.route == Route.WARP) return startWarp(s, port, fresh)
         if (s.route == Route.OPENRUNG) return startOpenRung(port)
         if (s.route == Route.LANTERN) return startLantern(port)
+        if (s.route == Route.V2RAY) {
+            withContext(Dispatchers.IO) { Leftovers.kill() }
+            fxFatal = null
+            // A new proxy choice asks for a reconnect; this start already reads it.
+            relocateRequested = false
+            return startV2ray(port)
+        }
         if (s.route == Route.AETHER_OPENRUNG) return startChainedOpenRung(s, port, fresh)
         if (s.route == Route.FIREFOX) {
             if (!fxChained) {
@@ -660,7 +673,9 @@ class TunnelService : VpnService() {
         relocateRequested = false
         // The other cores as helpers: each listens on the loopback helper port only.
         val own = s.copy(socksPort = AETHER_HV_PORT, socksShare = false, httpEnabled = false, httpShare = false, hvMode = "off")
-        val up = if (s.hvMode == "tor") {
+        val up = if (s.hvMode == "v2ray") {
+            startV2ray(AETHER_HV_PORT)
+        } else if (s.hvMode == "tor") {
             // A second Aether process that runs Tor alone; ready once a real request got through.
             startAether(own.copy(route = Route.TOR_ONLY), AETHER_HV_PORT, fresh)
         } else if (s.hvMode == "firefox") {
@@ -678,6 +693,61 @@ class TunnelService : VpnService() {
         val helper = core ?: return false
         Engine.log("The helper is up, starting Aether with --handshake-via")
         return startAether(s, port, fresh, helper)
+    }
+
+    /**
+     * sing-box with the user's proxies; ready once a real request has gone through it. In automatic
+     * mode, when nothing answers, the proxies are tested again (once) and it starts over.
+     */
+    private suspend fun startV2ray(port: Int): Boolean {
+        val c = V2rayCore(this)
+        if (!c.available) { fxFatal = getString(R.string.v2_err_missing); return false }
+        val data = withContext(Dispatchers.IO) { V2Store.load(this@TunnelService) }
+        val mayRescan = data.selected.isEmpty() && data.all.size > 1
+        if (mayRescan && V2rayCore.rescanDue) rescanV2ray()
+        core = c
+        // A shorter first wait when a rescan can still follow.
+        val first = if (mayRescan && !V2rayCore.rescanned) 25_000L else 60_000L
+        if (runV2ray(c, port, first)) return true
+        if (!mayRescan || V2rayCore.rescanned || fxFatal != null || !currentCoroutineContext().isActive) return false
+        withContext(Dispatchers.IO) { c.stop() }
+        rescanV2ray()
+        core = c
+        return runV2ray(c, port, 60_000L)
+    }
+
+    private suspend fun rescanV2ray() {
+        V2rayCore.rescanDue = false
+        V2rayCore.rescanned = true
+        Engine.log("V2Ray: no ping, testing the proxies again")
+        try {
+            if (!V2Tester.rescan(this)) Engine.log("V2Ray: no proxy answered the test")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Engine.log("V2Ray: test failed: ${e.message}")
+        }
+    }
+
+    private suspend fun runV2ray(c: V2rayCore, port: Int, waitMs: Long): Boolean {
+        val started = try {
+            withContext(Dispatchers.IO) { c.start(port) }
+        } catch (e: Exception) {
+            Engine.log("Could not start the V2Ray core: ${e.message}")
+            return false
+        }
+        if (!started) { fxFatal = getString(R.string.v2_err_empty); return false }
+        val deadline = SystemClock.elapsedRealtime() + waitMs
+        while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
+            if (!c.alive) return false
+            if (withContext(Dispatchers.IO) { Socks.httpGet(port, "cp.cloudflare.com", "/generate_204", 8_000) } != null) {
+                c.connected()
+                return true
+            }
+            delay(1000)
+        }
+        if (currentCoroutineContext().isActive) c.skipStarted()
+        return false
     }
 
     /** WARP over MASQUE: the core listens on the app's SOCKS port and is ready once it prints WARPCORE_READY. Problems retrying cannot fix go to [fxFatal]. */
@@ -985,7 +1055,7 @@ class TunnelService : VpnService() {
         // in the last 20 s counts as proof that the link is alive. The failure limit is its own setting.
         val fx = s.route.usesFirefox
         // OpenRung and Lantern move to another server by themselves, so they get the same patience as Firefox VPN.
-        val selfHealing = s.route.usesOpenRung || s.route.usesLantern
+        val selfHealing = s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray
         val timeout = if (slow) 25_000 else if (fx || selfHealing) 12_000 else 8_000
         val limit = if (slow) maxOf(s.pingLimit(), 5) else s.pingLimit()
         val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else if (fx || selfHealing) maxOf(s.pingEverySec(), 10) else s.pingEverySec()) * 2
@@ -1171,7 +1241,7 @@ class TunnelService : VpnService() {
         // so the TUN keeps real resolver addresses and no fake-address mode is needed.
         val useSb = s.tunEngine == "singbox" && SingBox.available
         if (s.tunEngine == "singbox" && !useSb) Engine.log("sing-box library is not in this build, using hev-socks5-tunnel")
-        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.route.usesOpenRung || s.route.usesLantern || s.tunEngine == "hev-tcp")
+        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray || s.tunEngine == "hev-tcp")
         val v6 = s.ipVersion != "4" && !s.route.slow && !remoteDns
         if (v6) {
             b.addAddress("fc00::1", 128)

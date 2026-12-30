@@ -490,4 +490,36 @@
     <string name="helper_off">Off</string>
     <string name="helper_hint">The helper is used for the handshake only; traffic then goes direct, and the exit stays in the helper\'s country. Uses HTTP/3 and IPv4. Experimental.</string>
     <string name="helper_tor_hint">Tor is slow and its exit country is random, so the handshake often fails. Try another helper if it does.</string>
+    <string name="v2_title">V2Ray proxies</string>
+    <string name="v2_add">Proxy links or subscription address</string>
+    <string name="v2_add_btn">Add</string>
+    <string name="v2_paste">Add from clipboard</string>
+    <string name="v2_loading">Loading…</string>
+    <string name="v2_auto">Automatic</string>
+    <string name="v2_auto_hint">Uses the proxy with the lowest delay</string>
+    <string name="v2_row">Proxies (%1$d) · %2$s</string>
+    <string name="v2_sub_count">%1$d proxies</string>
+    <string name="v2_failed">Could not load the subscription</string>
+    <string name="v2_nothing">No usable proxy in this text</string>
+    <string name="v2_err_empty">Add a V2Ray proxy or subscription first</string>
+    <string name="v2_err_missing">The sing-box core is not in this build</string>
+    <string name="core_v2ray" translatable="false">V2Ray</string>
+    <string name="v2_hint">Connects with your own V2Ray proxies or subscriptions.</string>
+    <string name="v2_menu">Menu</string>
+    <string name="v2_update_all">Update subscriptions</string>
+    <string name="v2_updated">%1$d of %2$d subscriptions updated</string>
+    <string name="v2_scan">Scan QR (proxy or subscription)</string>
+    <string name="v2_test">Test proxies</string>
+    <string name="v2_test_stop">Stop test</string>
+    <string name="v2_testing">Testing %1$d / %2$d</string>
+    <string name="v2_sort">Sort by delay</string>
+    <string name="v2_remove_failed">Remove failed</string>
+    <string name="v2_remove_dup">Remove duplicates</string>
+    <string name="v2_remove_all">Delete all</string>
+    <string name="v2_remove_all_ask">Delete all proxies and subscriptions?</string>
+    <string name="v2_removed">%1$d removed</string>
+    <string name="v2_yes">Delete</string>
+    <string name="v2_no">Cancel</string>
+    <string name="v2_no_subs">No subscription added yet</string>
+    <string name="v2_failed_mark">failed</string>
 </resources>

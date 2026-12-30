@@ -12,7 +12,7 @@ const val PSIPHON_PORT = 1821
 const val DEFAULT_MAX_TRIES = 3
 const val DEFAULT_RETRY_DELAY_MS = 1000
 
-enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP, OPENRUNG, LANTERN }
+enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP, OPENRUNG, LANTERN, V2RAY }
 
 enum class Route(val family: Family) {
     AETHER(Family.AETHER),
@@ -33,13 +33,16 @@ enum class Route(val family: Family) {
     /** OpenRung volunteer relays (orcore + sing-box) on their own. */
     OPENRUNG(Family.OPENRUNG),
     /** Lantern (lancore): its own core, never chained. */
-    LANTERN(Family.LANTERN);
+    LANTERN(Family.LANTERN),
+    /** The user's own V2Ray proxies (sing-box) on their own. */
+    V2RAY(Family.V2RAY);
 
     val usesPsiphon get() = this == AETHER_PSIPHON || this == PSIPHON_ONLY || this == PSIPHON_REVERSE
     val usesFirefox get() = this == FIREFOX || this == AETHER_FIREFOX
     val usesWarp get() = this == WARP
     val usesOpenRung get() = this == OPENRUNG || this == AETHER_OPENRUNG
     val usesLantern get() = this == LANTERN
+    val usesV2ray get() = this == V2RAY
     val usesTor get() = this == AETHER_TOR || this == TOR_ONLY || this == TOR_REVERSE
     val noWarp get() = this == PSIPHON_ONLY || this == TOR_ONLY
     val reverse get() = this == PSIPHON_REVERSE || this == TOR_REVERSE
@@ -244,6 +247,7 @@ fun Settings.activeLabel(
     Route.WARP -> if (warpEngine == "go") "WARP · MASQUE" else "WARP · Aether · MASQUE"
     Route.OPENRUNG -> "OpenRung"
     Route.LANTERN -> "Lantern"
+    Route.V2RAY -> "V2Ray"
     Route.AETHER_OPENRUNG -> "${protocol.label} → OpenRung"
 }
 
@@ -486,7 +490,7 @@ object SettingsStore {
             sniMode = str("sniMode", d.sniMode).takeIf { it == "auto" || it == "base" || it == "custom" } ?: d.sniMode,
             sniList = str("sniList", d.sniList),
             fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
-            hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern", "tor", "firefox") } ?: d.hvMode,
+            hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern", "tor", "firefox", "v2ray") } ?: d.hvMode,
             hvRegion = str("hvRegion", d.hvRegion).takeIf { it.length == 2 } ?: d.hvRegion,
             fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )

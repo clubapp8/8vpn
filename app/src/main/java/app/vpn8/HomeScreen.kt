@@ -630,6 +630,13 @@ internal fun HelperFields(s: Settings, enabled: Boolean, openFxAccount: () -> Un
             FxServerFields(s, enabled)
             FxAccountRow(openFxAccount)
         }
+        // Psiphon is run by Aether itself, so the app cannot stop it.
+        if (s.hvMode != "psiphon") {
+            SwitchRow(stringResource(R.string.helper_stop_after), s.hvStopAfter) { v ->
+                if (enabled) up { it.copy(hvStopAfter = v) }
+            }
+            Hint(stringResource(R.string.helper_stop_after_hint))
+        }
         Hint(stringResource(R.string.helper_hint))
     }
 }

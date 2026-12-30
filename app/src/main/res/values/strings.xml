@@ -451,6 +451,8 @@
     <string name="lantern_routing_smart_hint">Lantern’s rules decide: some sites connect directly and see your real IP address.</string>
     <string name="lantern_tab_handshake">Handshake</string>
     <string name="lantern_handshake_hint">Used only when Lantern helps Aether 2 with the handshake. It has its own account, location and settings, apart from the Lantern route.</string>
+    <string name="helper_stop_after">Stop the helper after connecting</string>
+    <string name="helper_stop_after_hint">Saves battery and memory. The helper starts again if the connection has to be made anew.</string>
     <string name="lantern_account">Account</string>
     <string name="lantern_account_hint">Sign in with your own Lantern account to use its plan. Email and password only; Google and Apple sign-in are not supported.</string>
     <string name="lantern_email">Email</string>

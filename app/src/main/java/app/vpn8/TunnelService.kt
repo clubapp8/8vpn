@@ -693,7 +693,30 @@ class TunnelService : VpnService() {
         if (!up) return false
         val helper = core ?: return false
         Engine.log("The helper is up, starting Aether with --handshake-via")
-        return startAether(s, port, fresh, helper)
+        if (!startAether(s, port, fresh, helper)) return false
+        if (s.hvStopAfter) stopHelper(helper, port)
+        return true
+    }
+
+    /**
+     * Stops the helper of a connected Aether, but only after a real request has gone through the tunnel;
+     * otherwise it stays. Aether is then the only core. If the link drops, the next attempt starts both again.
+     */
+    private suspend fun stopHelper(helper: CoreHandle, port: Int) {
+        val chain = core as? ChainCore ?: return
+        delay(3000) // let the connection move to the direct line
+        val works = withContext(Dispatchers.IO) {
+            Socks.httpGet(port, "cp.cloudflare.com", "/generate_204", 10_000) != null
+        }
+        if (!works) {
+            Engine.log("The tunnel did not answer yet: the helper stays on")
+            return
+        }
+        if (core !== chain) return
+        core = chain.last
+        if (helper is FirefoxCore) Fx.session = null
+        withContext(Dispatchers.IO) { helper.stop(3000L) }
+        Engine.log("Connected: the helper was stopped")
     }
 
     /**

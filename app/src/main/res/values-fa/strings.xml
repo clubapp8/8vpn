@@ -444,6 +444,8 @@
     <string name="lantern_routing_smart_hint">قانون‌های Lantern تعیین می‌کنند: بعضی سایت‌ها مستقیم وصل می‌شوند و IP واقعی شما را می‌بینند.</string>
     <string name="lantern_tab_handshake">هندشیک</string>
     <string name="lantern_handshake_hint">فقط وقتی استفاده می‌شود که Lantern در هندشیک Aether 2 کمک می‌کند. حساب، لوکیشن و تنظیمات آن از مسیر Lantern جداست.</string>
+    <string name="helper_stop_after">خاموش کردن کمک‌کننده بعد از اتصال</string>
+    <string name="helper_stop_after_hint">باتری و حافظه‌ی کمتری مصرف می‌شود. اگر لازم باشد اتصال از نو برقرار شود، کمک‌کننده دوباره روشن می‌شود.</string>
     <string name="lantern_account">حساب کاربری</string>
     <string name="lantern_account_hint">برای استفاده از اشتراک خودتان با حساب Lantern وارد شوید. فقط ایمیل و رمز؛ ورود با Google و Apple پشتیبانی نمی‌شود.</string>
     <string name="lantern_email">ایمیل</string>

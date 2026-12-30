@@ -117,6 +117,7 @@ data class Settings(
     // Aether --handshake-via: what helps with the handshake: "off", "psiphon", "openrung", "lantern", "tor" or "firefox".
     val hvMode: String = "off",
     val hvRegion: String = "DE",       // Psiphon country of the helper
+    val hvStopAfter: Boolean = false,  // stop a proxy helper once Aether is connected (not Psiphon, which Aether runs itself)
 )
 
 // Section resets (Settings screen): each one puts back only what its own section shows.
@@ -130,7 +131,7 @@ fun Settings.resetCore(): Settings {
         maxTries = d.maxTries, retryDelayMs = d.retryDelayMs,
         pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
         endpoint = d.endpoint, endpoint2 = d.endpoint2, upstream = d.upstream,
-        hvMode = d.hvMode, hvRegion = d.hvRegion,
+        hvMode = d.hvMode, hvRegion = d.hvRegion, hvStopAfter = d.hvStopAfter,
     )
 }
 
@@ -492,6 +493,7 @@ object SettingsStore {
             fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
             hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern", "tor", "firefox", "v2ray") } ?: d.hvMode,
             hvRegion = str("hvRegion", d.hvRegion).takeIf { it.length == 2 } ?: d.hvRegion,
+            hvStopAfter = prefs.getBoolean("hvStopAfter", d.hvStopAfter),
             fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )
     }
@@ -525,6 +527,7 @@ object SettingsStore {
             .putString("sniMode", s.sniMode).putString("sniList", s.sniList)
             .putInt("fxAlertPercent", s.fxAlertPercent)
             .putString("hvMode", s.hvMode).putString("hvRegion", s.hvRegion)
+            .putBoolean("hvStopAfter", s.hvStopAfter)
             .apply()
     }
 }

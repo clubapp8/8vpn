@@ -254,7 +254,7 @@ class TunnelService : VpnService() {
         val c = core as? LanternCore
         if (c == null || !c.ready) { relocateRequested = true; return }
         scope.launch(Dispatchers.IO) {
-            if (!c.select(LanternCore.savedServer(this@TunnelService))) relocateRequested = true
+            if (!c.select(LanternCore.savedServer(this@TunnelService, c.profile))) relocateRequested = true
         }
     }
 
@@ -682,8 +682,9 @@ class TunnelService : VpnService() {
             startFirefox(own, AETHER_HV_PORT)
         } else if (s.hvMode == "lantern") {
             if (!LanternCore(this).available) { fxFatal = getString(R.string.lantern_err_missing); return false }
-            // No automatic route switch for a helper.
-            runLantern(AETHER_HV_PORT, LanternCore.savedServer(this), switchWhenUsedUp = false)
+            // The helper has its own account and server. No automatic route switch for it.
+            val hs = LanternProfile.HANDSHAKE
+            runLantern(AETHER_HV_PORT, LanternCore.savedServer(this, hs), switchWhenUsedUp = false, profile = hs)
         } else {
             if (!OpenRungCore(this).available) { fxFatal = getString(R.string.openrung_err_missing); return false }
             val choice = withContext(Dispatchers.IO) { OpenRungRelays.resolve(this@TunnelService) }
@@ -794,8 +795,10 @@ class TunnelService : VpnService() {
     }
 
     /** Ready once lancore reports "connected". */
-    private suspend fun runLantern(port: Int, server: String?, switchWhenUsedUp: Boolean = true): Boolean {
-        val c = LanternCore(this)
+    private suspend fun runLantern(
+        port: Int, server: String?, switchWhenUsedUp: Boolean = true, profile: LanternProfile = LanternProfile.MAIN,
+    ): Boolean {
+        val c = LanternCore(this, profile)
         core = c
         if (switchWhenUsedUp) c.onUsedUp = {
             mainHandler.post {

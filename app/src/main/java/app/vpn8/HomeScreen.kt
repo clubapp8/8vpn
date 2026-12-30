@@ -639,7 +639,10 @@ internal fun HelperFields(s: Settings, enabled: Boolean, openFxAccount: () -> Un
 private fun HelperLocation(s: Settings, enabled: Boolean, idle: Boolean, inPanel: Boolean, onChanged: (String) -> Unit) {
     when (s.hvMode) {
         "openrung" -> OpenRungLocationButton(enabled = enabled, inPanel = inPanel) { onChanged("openrung") }
-        "lantern" -> LanternLocationButton(enabled = enabled, idle = idle, inPanel = inPanel) { onChanged("lantern") }
+        "lantern" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LanternLocationButton(enabled = enabled, idle = idle, inPanel = inPanel, profile = LanternProfile.HANDSHAKE) { onChanged("lantern") }
+            LanternUsageBar(LanternProfile.HANDSHAKE)
+        }
         "psiphon" -> {
             var open by remember { mutableStateOf(false) }
             val name = PsiphonRegions.name(s.hvRegion, s.language)

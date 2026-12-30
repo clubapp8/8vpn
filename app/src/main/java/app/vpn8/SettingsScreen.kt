@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -303,15 +304,28 @@ fun SettingsScreen(
             // ---- Lantern
             JumpTarget("lantern", jump) {
                 CollapsibleGroup(stringResource(R.string.core_lantern), open == "lantern", { toggle("lantern") }) {
-                    LanternAccountPanel(idle)
-                    LanternUsageBar()
-
-                    LanternPanel(enabled = st.phase != Phase.STOPPING) {
-                        // Another route that is running must not be restarted for this.
-                        if (!idle && s.route.usesLantern) TunnelService.relocate(ctx)
+                    // The Lantern route and the handshake helper are set up separately.
+                    var profile by rememberSaveable { mutableStateOf(LanternProfile.MAIN) }
+                    Segmented(
+                        listOf(LanternProfile.MAIN to "Lantern", LanternProfile.HANDSHAKE to stringResource(R.string.lantern_tab_handshake)),
+                        profile, true,
+                    ) { profile = it }
+                    // Everything below starts over when the tab changes, so nothing typed or read is carried across.
+                    key(profile) {
+                        val handshake = profile == LanternProfile.HANDSHAKE
+                        val inUse = if (handshake) s.helperActive && s.hvMode == "lantern" else s.route.usesLantern
+                        if (handshake) Hint(stringResource(R.string.lantern_handshake_hint))
+                        LanternAccountPanel(idle, profile)
+                        LanternUsageBar(profile)
+                        LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle, inPanel = true, profile = profile) {
+                            if (!idle && inUse) TunnelService.selectLantern(ctx)
+                        }
+                        LanternPanel(profile, enabled = st.phase != Phase.STOPPING) {
+                            // Another route that is running must not be restarted for this.
+                            if (!idle && inUse) TunnelService.relocate(ctx)
+                        }
+                        LanternRecreateButton(idle, profile)
                     }
-
-                    LanternRecreateButton(idle)
                 }
             }
 

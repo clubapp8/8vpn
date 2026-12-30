@@ -6,33 +6,37 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      aether_repo:
-        description: "Aether repository (use your own fork if you changed the core)"
-        default: "clubapp8/8_Aether"
-      aether_ref:
-        description: "Aether tag, branch or full commit hash"
-        default: "main"
       singbox_ref:
         description: "sing-box tag (the libbox library is built from it)"
         default: "v1.13.21"
+      aether_repo:
+        description: "Aether repository (the app needs the 2.5.0 source)"
+        default: "CluvexStudio/Aether"
+      aether_ref:
+        description: "Aether tag, branch or full commit hash (must be the 2.5.0 source)"
+        default: "v2.5.0"
       fxcore_repo:
-        description: "Firefox VPN core repository"
-        default: "armanlife/arman-vpn-client"
+        description: "Firefox VPN core repository (ClubWizard)"
+        default: "clubapp8/ClubWizard"
       fxcore_ref:
-        description: "Firefox VPN core tag, branch or full commit hash"
-        default: "984fcea2a2380bb9f591a52d60accb70f5726a7d"
+        description: "ClubWizard tag, branch or full commit hash (pin a commit or tag for release builds)"
+        default: "main"
+
 
 permissions:
   contents: write
 
 env:
   # Upstream refs. Change them here if you want other versions.
-  AETHER_REPO: ${{ inputs.aether_repo || 'clubapp8/8_Aether' }}
-  AETHER_REF: ${{ inputs.aether_ref || 'main' }}
+  AETHER_REPO: ${{ inputs.aether_repo || 'CluvexStudio/Aether' }}
+  AETHER_REF: ${{ inputs.aether_ref || 'v2.5.0' }}
   HEV_REF: 2.19.0
   SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
-  FXCORE_REPO: ${{ inputs.fxcore_repo || 'armanlife/arman-vpn-client' }}
-  FXCORE_REF: ${{ inputs.fxcore_ref || '984fcea2a2380bb9f591a52d60accb70f5726a7d' }}
+  FXCORE_REPO: ${{ inputs.fxcore_repo || 'clubapp8/ClubWizard' }}
+  FXCORE_REF: ${{ inputs.fxcore_ref || 'main' }}
+  # The version the ClubWizard core reports (ldflags below). Keep it equal to the constant for
+  # core_version_fx in app/src/main/java/app/vpn8/OtherScreens.kt; the fxcore job checks that.
+  FXCORE_VERSION: "1.0.22"
 
 jobs:
   native:
@@ -92,6 +96,7 @@ jobs:
         run: |
           under=$(echo "${{ matrix.target }}" | tr '-' '_')
           export "BORING_BSSL_RUST_CPPLIB_${under}=static:-bundle=c++"
+          grep -m1 '^version' Cargo.toml
           cargo ndk -t ${{ matrix.abi }} --platform 26 build --release --features tor
           bin="target/${{ matrix.target }}/release/aether"
           needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
@@ -144,10 +149,25 @@ jobs:
           - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
           - { abi: x86_64,      goarch: amd64, goarm: "" }
     steps:
-      - name: Checkout (this repo)
+      # Fail early when the version shown in the app and the version built into the core differ.
+      - name: Checkout (this repo, for the version check)
+        if: matrix.abi == 'arm64-v8a'
         uses: actions/checkout@v4
+        with:
+          path: app-src
+          persist-credentials: false
+          sparse-checkout: app/src/main/java/app/vpn8/OtherScreens.kt
+          sparse-checkout-cone-mode: false
 
-      - name: Checkout the Firefox VPN core source
+      - name: Check the core version shown in the app
+        if: matrix.abi == 'arm64-v8a'
+        run: |
+          if ! grep -qF "R.string.core_version_fx), \"${FXCORE_VERSION}\"" app-src/app/src/main/java/app/vpn8/OtherScreens.kt; then
+            echo "::error::OtherScreens.kt shows a different ClubWizard core version than FXCORE_VERSION=${FXCORE_VERSION}. Change both together."
+            exit 1
+          fi
+
+      - name: Checkout the ClubWizard core source
         uses: actions/checkout@v4
         with:
           repository: ${{ env.FXCORE_REPO }}
@@ -155,20 +175,22 @@ jobs:
           path: fx-src
           persist-credentials: false
 
+      - name: Show the ClubWizard commit
+        working-directory: fx-src
+        run: |
+          echo "ClubWizard repo: $FXCORE_REPO"
+          echo "ClubWizard ref:  $FXCORE_REF"
+          echo "ClubWizard commit: $(git rev-parse HEAD)"
+
       - uses: actions/setup-go@v5
         with:
-          go-version-file: fx-src/core/go.mod
+          go-version-file: fx-src/go.mod
           cache: false
 
-      # The core keeps its packages under internal/, so the runner is built inside its module.
-      - name: Add the 8 VPN runner
-        run: |
-          mkdir -p fx-src/core/cmd/fxcore
-          cp fxcore/main.go fxcore/extra-roots.pem fx-src/core/cmd/fxcore/
-
       # A static Linux binary, shipped as lib*.so and run from nativeLibraryDir like Psiphon and Lyrebird.
+      # The runner (cmd/fxcore) lives in the ClubWizard repository itself.
       - name: Build libfxcore.so
-        working-directory: fx-src/core
+        working-directory: fx-src
         env:
           CGO_ENABLED: "0"
           GOOS: linux
@@ -177,13 +199,229 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
           go build -trimpath \
-            -ldflags "-s -w -buildid= -X github.com/armanlife/arman-vpn-client/core/internal/version.Current=1.0.22" \
+            -ldflags "-s -w -buildid= -X github.com/clubapp8/ClubWizard/internal/version.Current=${FXCORE_VERSION}" \
             -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libfxcore.so" ./cmd/fxcore
           ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
 
       - uses: actions/upload-artifact@v4
         with:
           name: fxcore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+  warpcore:
+    name: WARP core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
+          - { abi: x86_64,      goarch: amd64, goarm: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      # warpcore/ has no go.sum yet: resolve the modules here (gVisor is pinned in go.mod).
+      # sum.golang.org often answers 404 for a fresh gVisor revision, so that one module skips the
+      # checksum database (go.sum still records its hash); the step retries a few times.
+      - name: Resolve modules
+        working-directory: warpcore
+        env:
+          GONOSUMDB: gvisor.dev
+        run: |
+          for i in 1 2 3 4; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt $i), retrying"
+            sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Test
+        working-directory: warpcore
+        run: go test -count=1 ./...
+
+      # A static Linux binary shipped as lib*.so, like Psiphon and the Firefox core.
+      - name: Build libwarpcore.so
+        working-directory: warpcore
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          go build -trimpath -ldflags "-s -w -buildid=" \
+            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libwarpcore.so" .
+          ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: warpcore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+  # OpenRung core (orcore/). Built and packaged; the app starts using it in the next stages.
+  orcore:
+    name: OpenRung core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+          - { abi: x86_64,      goarch: amd64, goarm: "",  clang: x86_64-linux-android23-clang }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      # Adds the go.sum lines of the modules that "connect" brought in.
+      - name: Resolve modules
+        working-directory: orcore
+        run: go mod tidy
+
+      # The tests run on the runner itself, so once is enough.
+      - name: Vet and test
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: orcore
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+          # connectcore/ is a module of its own, so ./... leaves it out.
+          go vet github.com/openrung/openrung/connectcore
+          go test -count=1 github.com/openrung/openrung/connectcore
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      # Built for Android, not Linux: a Linux build calls faccessat2 and pidfd when it starts sing-box,
+      # and Android's seccomp filter kills the app's process for that (SIGSYS: bad system call).
+      - name: Build libopenrung.so
+        working-directory: orcore
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG" \
+            go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" \
+            -o "$out/libopenrung.so" .
+          go version -m "$out/libopenrung.so" | grep -q 'GOOS=android' || { echo "ERROR: libopenrung.so is not an Android build"; exit 1; }
+          ls -l "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orcore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+  # The sing-box executable that orcore runs, shipped as libsingbox.so. It is built for Android
+  # (not Linux), so that it copes with the limits an app process has on network interfaces.
+  singbox:
+    name: sing-box core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout sing-box
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.SINGBOX_REF }}
+          path: sing-box
+          persist-credentials: false
+
+      # sing-box 1.13.13 and later crash at start (nil pointer in protocol/direct) when there is
+      # no interface monitor. That is the case in an Android app process, where netlink is
+      # not allowed and orcore removes auto_detect_interface.
+      - name: Patch sing-box (no interface monitor)
+        working-directory: sing-box
+        run: |
+          f=protocol/direct/outbound.go
+          sed -i 's|^\tmyInterfaceNames := h\.network\.InterfaceMonitor()\.MyInterfaces()$|\tmonitor := h.network.InterfaceMonitor()\n\tif monitor == nil {\n\t\treturn\n\t}\n\tmyInterfaceNames := monitor.MyInterfaces()|' "$f"
+          grep -q 'if monitor == nil' "$f" || { echo "ERROR: the sing-box patch did not apply"; exit 1; }
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - name: Build libsingbox.so
+        working-directory: sing-box
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          version="${SINGBOX_REF#v}"
+          flags="-X github.com/sagernet/sing-box/constant.Version=${version} -s -w -buildid= -checklinkname=0"
+          tags="with_utls,badlinkname,tfogo_checklinkname0"
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG" \
+            go build -trimpath -buildvcs=false -tags "$tags" -ldflags "$flags" \
+            -o "$out/libsingbox.so" ./cmd/sing-box
+          ls -l "$out"
+          # A copy for the runner, to check the config below.
+          if [ "${{ matrix.abi }}" = "arm64-v8a" ]; then
+            CGO_ENABLED=0 go build -tags "$tags" -ldflags "$flags" -o "$RUNNER_TEMP/sing-box" ./cmd/sing-box
+          fi
+
+      - uses: actions/setup-go@v5
+        if: matrix.abi == 'arm64-v8a'
+        with:
+          go-version: "1.26"
+          cache: false
+
+      # The config that orcore generates must be accepted by this sing-box version.
+      - name: Check the generated config
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: orcore
+        run: |
+          go mod tidy
+          ORCORE_SAMPLE_CONFIG="$RUNNER_TEMP/sample.json" go test -count=1 -run '^TestAppConfig$' .
+          "$RUNNER_TEMP/sing-box" check -c "$RUNNER_TEMP/sample.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: singbox-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -246,9 +484,99 @@ jobs:
           path: sing-box/libbox.aar
           if-no-files-found: error
 
+  # Lantern core (lancore/), shipped as liblantern.so. The apk job waits for this job but does not
+  # require it: when it fails, the APKs are built without Lantern and a warning is shown.
+  lancore:
+    name: Lantern core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: auto
+      TAGS: novpn,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,badlinkname,tfogo_checklinkname0
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - name: Resolve modules
+        working-directory: lancore
+        run: |
+          bash patch-radiance.sh
+          go mod tidy
+
+      - name: Build liblantern.so
+        working-directory: lancore
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          # go-libutp is C++, so CXX must be the NDK compiler too (the default is the runner's g++).
+          # libc++ is linked statically because the APK does not ship libc++_shared.so.
+          toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$toolchain/$CLANG" CXX="$toolchain/$CLANG++" \
+            go build -trimpath -buildvcs=false -tags "$TAGS" -ldflags "-s -w -buildid= -checklinkname=0 -extldflags=-static-libstdc++" \
+            -o "$out/liblantern.so" .
+          needed=$(readelf -d "$out/liblantern.so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "liblantern NEEDED: $needed"
+          if grep -qx 'libc++_shared.so' <<<"$needed"; then
+            echo "ERROR: liblantern.so still needs libc++_shared.so"; exit 1
+          fi
+          size=$(stat -c %s "$out/liblantern.so")
+          zipped=$(gzip -9 -c "$out/liblantern.so" | wc -c)
+          echo "liblantern.so (${{ matrix.abi }}): $((size / 1048576)) MiB, compressed: $((zipped / 1048576)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lancore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lancore-modules-${{ matrix.abi }}
+          path: |
+            lancore/go.mod
+            lancore/go.sum
+
+      # After the upload: a failing test marks the run but does not drop the library.
+      # The tests run on the runner itself, so once is enough.
+      - name: Vet and test
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: lancore
+        run: |
+          go vet -tags "$TAGS" .
+          go test -count=1 -tags "$TAGS" -ldflags=-checklinkname=0 .
+
   apk:
     name: Build APKs
-    needs: [native, fxcore, libbox]
+    needs: [native, fxcore, warpcore, orcore, singbox, libbox, lancore]
+    # Every job except lancore must succeed.
+    if: >-
+      ${{ !cancelled() && needs.native.result == 'success' && needs.fxcore.result == 'success' &&
+      needs.warpcore.result == 'success' && needs.orcore.result == 'success' &&
+      needs.singbox.result == 'success' && needs.libbox.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -260,12 +588,33 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{native,fxcore}-*"
+          pattern: "{native,fxcore,warpcore,orcore,singbox}-*"
+          path: app/src/main/jniLibs
+          merge-multiple: true
+
+      # May find nothing (the lancore job is optional). "lancore-a*" leaves out lancore-modules-*.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "lancore-a*"
           path: app/src/main/jniLibs
           merge-multiple: true
 
       - name: Check native libs
-        run: find app/src/main/jniLibs -type f | sort
+        run: |
+          find app/src/main/jniLibs -type f | sort
+          missing=0
+          for abi in arm64-v8a armeabi-v7a; do
+            for lib in libwarpcore.so libfxcore.so libopenrung.so libsingbox.so; do
+              if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
+                echo "::error::app/src/main/jniLibs/$abi/$lib is missing"
+                missing=1
+              fi
+            done
+            if [ ! -f "app/src/main/jniLibs/$abi/liblantern.so" ]; then
+              echo "::warning::liblantern.so ($abi) is missing: this APK has no Lantern core. See the lancore job."
+            fi
+          done
+          exit $missing
 
       - uses: actions/setup-java@v4
         with:
@@ -275,6 +624,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+
+      - name: Check the tag matches the app version (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ver=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $ver in app/build.gradle.kts"
+            exit 1
+          fi
+          test -s RELEASE_NOTES.md || { echo "::error::RELEASE_NOTES.md is missing or empty"; exit 1; }
 
       - name: Decode keystore (optional)
         env:
@@ -305,14 +664,35 @@ jobs:
           cp *universal*.apk   ../../../../../out/8VPN-universal.apk
           ls -l ../../../../../out
 
+      # One artifact per APK, so each one downloads on its own (GitHub always wraps an artifact in a zip,
+      # but now every zip holds a single APK).
       - uses: actions/upload-artifact@v4
         with:
-          name: 8VPN-apks
-          path: out/*.apk
+          name: 8VPN-arm64-v8a
+          path: out/8VPN-arm64-v8a.apk
           if-no-files-found: error
 
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 8VPN-armeabi-v7a
+          path: out/8VPN-armeabi-v7a.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 8VPN-universal
+          path: out/8VPN-universal.apk
+          if-no-files-found: error
+
+      # A v* tag push publishes that tag. A push to main/master or a manual run on them uploads the APKs
+      # to a DRAFT release "build-<run>": only the repository's writers see it until it is published by hand.
+      - name: Upload APKs to a release
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          draft: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
           files: out/*.apk

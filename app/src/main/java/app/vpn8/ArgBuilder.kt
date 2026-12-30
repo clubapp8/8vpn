@@ -16,7 +16,9 @@ object ArgBuilder {
 
     private fun csv(v: String) = v.split(',', '\n', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
 
-    fun build(ctx: Context, s: Settings, fresh: Boolean, psiSlot: Int = 0): List<String> {
+    fun build(ctx: Context, settings: Settings, fresh: Boolean, psiSlot: Int = 0): List<String> {
+        // The handshake helper needs HTTP/3 and IPv4 gateways.
+        val s = if (settings.helperActive) settings.copy(carrier = "h3", ipVersion = "4") else settings
         val dir = File(ctx.filesDir, "aether")
         val nl = ctx.applicationInfo.nativeLibraryDir
         val a = ArrayList<String>()
@@ -33,7 +35,7 @@ object ArgBuilder {
             Route.AETHER_TOR -> a += "--tor"
             Route.TOR_ONLY -> a += "--tor-only"
             Route.TOR_REVERSE -> a += "--tor-reverse"
-            Route.AETHER, Route.AETHER_FIREFOX, Route.FIREFOX -> {}
+            Route.AETHER, Route.AETHER_FIREFOX, Route.FIREFOX, Route.WARP, Route.OPENRUNG, Route.AETHER_OPENRUNG, Route.LANTERN -> {}
         }
 
         if (!r.noWarp) {
@@ -47,7 +49,7 @@ object ArgBuilder {
                 Protocol.MIM -> a += listOf("--protocol", "mim")
             }
             if (r.reverse) a += "--h2"
-            else if (proto == Protocol.MASQUE || proto == Protocol.MIM) a += if (s.carrier == "h2") "--h2" else "--h3"
+            else if (proto == Protocol.MASQUE || proto == Protocol.MIM || proto == Protocol.GOOL) a += if (s.carrier == "h2") "--h2" else "--h3"
 
             // Custom gateway: naming a peer makes the core skip scanning. Invalid text is ignored.
             val ep = Endpoints.clean(s.endpoint)
@@ -61,6 +63,7 @@ object ArgBuilder {
                 Protocol.WIREGUARD -> if (ep != null) a += listOf("--peer", ep)
                 Protocol.GOOL -> {
                     if (ep != null) a += listOf("--peer", ep)
+                    if (ep != null && h2) a += listOf("--h2-peer", ep)
                     if (ep2 != null) a += listOf("--gool-peer", ep2)
                 }
                 Protocol.GOOL_CLASSIC -> {
@@ -77,15 +80,13 @@ object ArgBuilder {
             //   auto   : the core tests its own list and uses the best name that passes (the default, no flag)
             //   base   : always www.cloudflare.com
             //   custom : one name is sent as it is; several names replace the list that auto chooses from
-            if (proto == Protocol.MASQUE || proto == Protocol.MIM) {
+            if (proto == Protocol.MASQUE || proto == Protocol.GOOL || proto == Protocol.MIM) {
+                // --masque-sni takes auto, one name, or a comma list.
                 when (s.sniMode) {
-                    "base" -> a += listOf("--masque-sni", "base")
+                    "base" -> a += listOf("--masque-sni", "www.cloudflare.com")
                     "custom" -> {
                         val names = Sni.names(s.sniList)
-                        when {
-                            names.size == 1 -> a += listOf("--masque-sni", names[0])
-                            names.size > 1 -> a += listOf("--masque-sni", "auto", "--masque-sni-list", names.joinToString(","))
-                        }
+                        if (names.isNotEmpty()) a += listOf("--masque-sni", names.joinToString(","))
                     }
                 }
             }
@@ -97,9 +98,14 @@ object ArgBuilder {
             if (s.dns.isNotBlank()) a += listOf("--dns", csv(s.dns))
         }
 
+        // Exit country filter on the chained Aether routes only (not plain Aether, where it does nothing): a tunnel whose exit country is refused is not served.
+        if (r.family == Family.AETHER && r != Route.AETHER) ExitLoc.clean(s.exitLoc)?.let { a += listOf("--exit-loc", it) }
+
         if (s.routeBlock.isNotBlank()) a += listOf("--route-block", csv(s.routeBlock))
         if (s.routeDirect.isNotBlank()) a += listOf("--route-direct", csv(s.routeDirect))
-        if (s.upstream.isNotBlank()) a += listOf("--upstream", s.upstream.trim())
+        // The core refuses a proxy helper together with --upstream.
+        val proxyHelper = s.helperActive && s.hvMode != "psiphon"
+        if (s.upstream.isNotBlank() && !proxyHelper) a += listOf("--upstream", s.upstream.trim())
 
         if (r.usesPsiphon) {
             a += listOf("--psiphon-bin", "$nl/libpsiphon.so")
@@ -129,6 +135,17 @@ object ArgBuilder {
                         f.writeText(txt + "\n")
                         a += listOf("--tor-bridge-file", f.path)
                     }
+                }
+            }
+        }
+        if (s.helperActive) {
+            if (proxyHelper) a += listOf("--handshake-via", "socks5://127.0.0.1:$AETHER_HV_PORT")
+            else {
+                a += listOf("--handshake-via", s.hvRegion.uppercase())
+                a += listOf("--psiphon-bin", "$nl/libpsiphon.so")
+                a += listOf("--psiphon-dir", File(dir, "psiphon").path)
+                if (!s.extraArgs.contains("--psiphon-config")) {
+                    psiphonConfig(ctx, s, dir)?.let { a += listOf("--psiphon-config", it.path) }
                 }
             }
         }

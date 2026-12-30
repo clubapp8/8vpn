@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">8 VPN</string>
     <string name="core_aether" translatable="false">Aether</string>
+    <string name="aether_v250" translatable="false">Aether 2.5.0</string>
     <string name="core_psiphon" translatable="false">Psiphon</string>
     <string name="core_tor" translatable="false">Tor</string>
 
@@ -133,7 +134,7 @@
     <string name="github">GitHub</string>
     <string name="telegram">Telegram channel</string>
     <string name="license_title">License and credits</string>
-    <string name="license_text">8 VPN is free software released under the GNU AGPL-3.0.\n\nIt is built on Aether by CluvexStudio (AGPL-3.0), hev-socks5-tunnel by heiher (MIT), Psiphon tunnel core, the Tor pluggable transport Lyrebird and the Firefox VPN core arman-vpn-client by armanlife (GPL-3.0). Thank you to all of these projects.</string>
+    <string name="license_text">8 VPN is free software released under the GNU AGPL-3.0.\n\nIt is built on Aether by CluvexStudio (AGPL-3.0), hev-socks5-tunnel by heiher (MIT), Psiphon tunnel core, the Tor pluggable transport Lyrebird and the Firefox VPN core arman-vpn-client by armanlife (GPL-3.0). Lantern support uses radiance by Lantern (GPL-3.0), and OpenRung support uses connectcore by OpenRung (MPL-2.0). Thank you to all of these projects.</string>
 
     <string name="notif_channel">VPN status</string>
     <string name="endpoint">Custom endpoint</string>
@@ -194,7 +195,7 @@
     <string name="share_all">Share everything on one address (SOCKS5 + HTTP, final output)</string>
     <string name="share_all_port">Shared port</string>
     <string name="share_all_addr">Shared listen address</string>
-    <string name="share_all_note">One address and one port for SOCKS5 and HTTP together. It always carries the final output of the connected mode: Aether, Aether → Psiphon, Aether → Tor, Psiphon only or Tor only. On the laptop set a SOCKS5 or an HTTP proxy to this address. Applies on the next connection.</string>
+    <string name="share_all_note">One address and one port for SOCKS5 and HTTP together. It always carries the final output of the connected mode: Aether, Aether → Psiphon, Aether → Tor, Psiphon only or Tor only. On the laptop set a SOCKS5 or an HTTP proxy to this address. Turning it on or off applies at once; a new port or address applies on the next connection.</string>
     <string name="addr_all_local">SOCKS5 + HTTP · this phone</string>
     <string name="addr_all_lan">SOCKS5 + HTTP · other devices (%1$s)</string>
     <string name="share_all_failed">Could not open the shared port: %1$s</string>
@@ -351,6 +352,13 @@
     <string name="widget_description_mini">Tiny: red when off, green when connected. Make it bigger for a connect button</string>
     <string name="widget_week">Last 7 days · %1$s</string>
     <string name="sni_mode">SNI (server name of the MASQUE handshake)</string>
+    <string name="exit_filter_block">Block these</string>
+    <string name="exit_filter_allow">Allow only these</string>
+    <string name="exit_filter_choose">Choose countries</string>
+    <string name="exit_filter_btn">Exit country filter</string>
+    <string name="exit_filter_field">Countries (!IR blocks Iran, DE,NL allows only those)</string>
+    <string name="exit_filter_note">A tunnel whose exit country is refused is dropped and the app tries again. This filters the exit, it does not pick one.</string>
+    <string name="exit_filter_invalid">Use 2-letter codes, e.g. !IR or DE,NL</string>
     <string name="sni_custom_btn">SNI custom</string>
     <string name="sni_custom_off_note">Off: the SNI is automatic. Turn it on for Wi-Fi or ADSL lines that connect only with a custom name.</string>
     <string name="sni_auto">Auto</string>
@@ -366,4 +374,119 @@
     <string name="sni_auto_note">The core tests its own list of names and uses the best one that passes (works on networks that block www.cloudflare.com).</string>
     <string name="ok">OK</string>
     <string name="fx_error_title">Firefox account error</string>
+    <string name="fx_failover_left">Data left before switching to the next account: %1$d%%</string>
+    <string name="fx_failover_next">Next account: %1$s</string>
+    <string name="core_warp" translatable="false">WARP</string>
+    <string name="warp_noid_title">One-time setup</string>
+    <string name="warp_noid_text">WARP · MASQUE needs a free WARP device. Tap the button once; it is saved on this phone and reused.</string>
+    <string name="warp_register">Register WARP device</string>
+    <string name="warp_registering">Registering…</string>
+    <string name="warp_reg_failed">Registration failed: %1$s</string>
+    <string name="warp_ready">WARP device registered</string>
+    <string name="warp_err_no_identity">No WARP device yet. Register one first.</string>
+    <string name="warp_endpoint">Gateway (optional)</string>
+    <string name="warp_endpoint_hint">IP:port or [IPv6]:port. Empty = the gateway given at registration</string>
+    <string name="warp_sni">TLS server name (optional)</string>
+    <string name="warp_sni_hint">Empty = auto: tests a list and remembers the best. One name, or several separated by commas</string>
+    <string name="warp_reset">Forget this WARP device</string>
+    <string name="warp_fingerprint">TLS fingerprint (HTTP/2)</string>
+    <string name="warp_ech">Encrypted ClientHello (ECH)</string>
+    <string name="warp_ech_hint">ECH uses Go\'s TLS, so the fingerprint above is not applied while it is on.</string>
+    <string name="warp_fragment">Fragment the ClientHello (HTTP/2)</string>
+    <string name="warp_scan">Gateway search</string>
+    <string name="warp_opener">Before the QUIC handshake (HTTP/3)</string>
+    <string name="warp_ip">Gateway address family</string>
+    <string name="warp_engine">Engine</string>
+    <string name="warp_engine_aether">Aether (same as ZedSecure)</string>
+    <string name="warp_engine_hint">Aether is the default: it registers its own WARP device and runs the same MASQUE settings ZedSecure uses (base name www.chess.com). The Go core is an alternative and needs its own device.</string>
+    <string name="warp_tcp_only">TCP only (no UDP or QUIC). SOCKS5 only, no HTTP proxy.</string>
+    <string name="warp_all_settings">All WARP settings</string>
+    <string name="core_openrung" translatable="false">OpenRung</string>
+    <string name="openrung_hint">Connects through OpenRung volunteer relays. Choose a location under the connect button, or leave it automatic.</string>
+    <string name="openrung_via_aether_hint">Aether connects first, then OpenRung goes through it. Use this when OpenRung cannot connect directly. Choose the exit location under the connect button.</string>
+    <string name="openrung_err_missing">The OpenRung core is not included in this build.</string>
+    <string name="openrung_location">Choose location</string>
+    <string name="openrung_relay">Selected relay</string>
+    <string name="openrung_refresh">Refresh</string>
+    <string name="openrung_refreshing">Refreshing…</string>
+    <string name="openrung_list_failed">Could not get the relay list. Try again.</string>
+    <string name="openrung_recents">Recent</string>
+    <string name="openrung_countries">Countries</string>
+    <string name="openrung_any_relay">Any relay in this country</string>
+    <string name="openrung_broker">Custom broker</string>
+    <string name="openrung_broker_hint">Empty = built-in brokers. A custom one is tried first. Applies from the next connection.</string>
+    <string name="openrung_broker_invalid">Enter a full https:// address.</string>
+    <string name="openrung_ip">Relay address</string>
+    <string name="openrung_ip_auto">Automatic</string>
+    <string name="openrung_ip_v4">IPv4 first</string>
+    <string name="openrung_ip_hint">IPv4 first: use this if connections over IPv6 fail on your network.</string>
+    <string name="openrung_interval">Refresh the relay list every</string>
+    <string name="openrung_interval_6h">6 hours</string>
+    <string name="openrung_interval_1d">1 day</string>
+    <string name="openrung_interval_3d">3 days</string>
+    <string name="openrung_interval_7d">7 days</string>
+    <string name="openrung_reset">Reset OpenRung settings</string>
+    <string name="core_lantern" translatable="false">Lantern</string>
+    <string name="lantern_hint">Connects through Lantern. Choose a location below, or leave it on Auto.</string>
+    <string name="lantern_list_empty">No server list yet. Tap Refresh, or connect once.</string>
+    <string name="lantern_list_failed">Could not get the server list. Try again, or connect once.</string>
+    <string name="lantern_err_missing">The Lantern core is not included in this build.</string>
+    <string name="lantern_data_of">%1$s of %2$s</string>
+    <string name="lantern_routing">Routing mode</string>
+    <string name="lantern_skip_direct">Direct sites through Lantern too</string>
+    <string name="lantern_skip_direct_hint">Ignores the rules that only connect directly, so those sites do not see your real IP address. This uses more of your data.</string>
+    <string name="lantern_ad_block">Block ads</string>
+    <string name="lantern_ad_block_hint">Uses Lantern’s block list, when Lantern provides one.</string>
+    <string name="lantern_reset">Reset Lantern settings</string>
+    <string name="lantern_data_last">Last known data left: %1$s</string>
+    <string name="lantern_usage_used">Used: %1$s</string>
+    <string name="lantern_usage_total">Total: %1$s</string>
+    <string name="lantern_data_used_up">Today’s data is used up</string>
+    <string name="lantern_switch_to">Switch to another route:</string>
+    <string name="lantern_quota_channel">Lantern data limit</string>
+    <string name="lantern_quota_notif_text">Lantern gives new data when the next period starts. Until then you can switch to another route.</string>
+    <string name="lantern_routing_full">Full tunnel</string>
+    <string name="lantern_routing_smart">Smart routing</string>
+    <string name="lantern_routing_full_hint">All traffic goes through Lantern.</string>
+    <string name="lantern_routing_smart_hint">Lantern’s rules decide: some sites connect directly and see your real IP address.</string>
+    <string name="lantern_account">Account</string>
+    <string name="lantern_account_hint">Sign in with your own Lantern account to use its plan. Email and password only; Google and Apple sign-in are not supported.</string>
+    <string name="lantern_email">Email</string>
+    <string name="lantern_password">Password</string>
+    <string name="lantern_sign_in">Sign in</string>
+    <string name="lantern_sign_out">Sign out</string>
+    <string name="lantern_sign_out_confirm">Tap again to sign out</string>
+    <string name="lantern_account_refresh">Refresh account</string>
+    <string name="lantern_plan_pro">Plan: Pro</string>
+    <string name="lantern_plan_free">Plan: Free</string>
+    <string name="lantern_expires">Valid until %1$s</string>
+    <string name="lantern_device_limit">This account has no room for another device. Choose one to remove.</string>
+    <string name="lantern_device_remove">Remove “%1$s” and sign in</string>
+    <string name="lantern_recreate">Reset</string>
+    <string name="lantern_recreate_warn">The current anonymous account and device ID are deleted from this phone, and new ones are created on the next connection.</string>
+    <string name="lantern_account_busy">Please wait…</string>
+    <string name="lantern_account_failed">That did not work. Check your connection and what you typed.</string>
+    <string name="lantern_account_locked">Disconnect to change the account.</string>
+    <string name="lantern_auto_switch">Switch automatically when the data is used up</string>
+    <string name="lantern_auto_switch_hint">Connects through the first checked route below, and tries the next one if it cannot connect. During the few seconds of switching, traffic goes outside the VPN.</string>
+    <string name="lantern_auto_switch_none">No route is checked, so nothing will be switched.</string>
+    <string name="lantern_switched_to">Switched to %1$s automatically.</string>
+    <string name="lantern_auto_return">Go back to Lantern when the data is renewed</string>
+    <string name="lantern_auto_return_hint">After an automatic switch, returns to Lantern once the reset time has passed (a day later if Lantern sends none). If connected, the VPN is off for a moment; if Lantern does not connect, the previous route is used again.</string>
+    <string name="lantern_returned_title">Back to Lantern</string>
+    <string name="lantern_returned_text">The new data period has started. Connecting through Lantern.</string>
+    <string name="core_all_settings">All %1$s settings</string>
+    <string name="core_reset">Reset core and protocol settings</string>
+    <string name="firefox_reset">Reset Firefox VPN settings</string>
+    <string name="warp_settings_reset">Reset WARP settings</string>
+    <string name="psiphon_reset">Reset Psiphon settings</string>
+    <string name="tor_reset">Reset Tor settings</string>
+    <string name="reset_section_warn">The settings of this section go back to their defaults.</string>
+    <string name="warp_settings_reset_note">The registered WARP device is kept.</string>
+    <string name="tor_reset_note">Your custom bridge lines are kept.</string>
+    <string name="reset_done">Settings reset</string>
+    <string name="aether_version_line">Version: %1$s</string>
+    <string name="helper_title">Handshake helper</string>
+    <string name="helper_off">Off</string>
+    <string name="helper_hint">The helper is used for the handshake only; traffic then goes direct, and the exit stays in the helper\'s country. Uses HTTP/3 and IPv4. Experimental.</string>
 </resources>

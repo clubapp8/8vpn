@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -86,6 +87,17 @@ private fun fmtRate(b: Long): String = when {
     else -> "$b B/s"
 }
 
+/** Core tabs of the home screen. */
+private enum class HomeTab(val family: Family) {
+    AETHER(Family.AETHER), PSIPHON(Family.PSIPHON), TOR(Family.TOR),
+    FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP)
+}
+
+/** The version written under the Aether tab. */
+private val tabVersions = mapOf(HomeTab.AETHER to "v2.5.0")
+
+private fun homeTab(family: Family): HomeTab = HomeTab.values().first { it.family == family }
+
 @Composable
 fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: () -> Unit) {
     val ctx = LocalContext.current
@@ -106,6 +118,9 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
     var testing by remember { mutableStateOf(false) }
     val fxHas by Fx.hasAccount.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Fx.refresh(ctx) }
+    val warpDevice by WarpStore.registered.collectAsStateWithLifecycle()
+    val warpEngine by WarpStore.engine.collectAsStateWithLifecycle()
+    val warpReady = warpDevice || warpEngine != "go" // Aether registers its own device
 
     // The result goes into the Ping box of the stats card above; no separate text next to the button.
     fun runPing() {
@@ -129,11 +144,25 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
         if (idle && s.route.usesFirefox && !fxHas) {
             // Firefox VPN needs a Firefox Account: send the person to sign in or create one.
             openFxAccount()
+        } else if (idle && s.route.usesWarp && !warpReady) {
+            // WARP needs a registered device: make it right here, then the next tap connects.
+            scope.launch { WarpStore.register() }
         } else if (idle) {
             val i = if (s.vpnMode) VpnService.prepare(ctx) else null
             if (i != null) vpnLauncher.launch(i) else TunnelService.start(ctx)
         } else if (st.phase != Phase.STOPPING) {
             TunnelService.stop(ctx)
+        }
+    }
+
+    fun switchTo(route: Route) {
+        val i = if (s.vpnMode) VpnService.prepare(ctx) else null
+        if (i != null) {
+            // The launcher starts the service, which reads the saved route.
+            up { it.copy(route = route) }
+            vpnLauncher.launch(i)
+        } else {
+            TunnelService.switchTo(ctx, route)
         }
     }
 
@@ -171,6 +200,13 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 stringResource(R.string.app_name), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
             )
+            // "One address for everything" on / off; applied to a running connection without dropping it.
+            IconBtn(Ico.BROADCAST, {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                up { it.copy(shareAll = !it.shareAll) }
+                if (!idle) TunnelService.applyShare(ctx)
+            }, active = s.shareAll)
+            Spacer(Modifier.width(8.dp))
             IconBtn(Ico.LOGS, openLogs)
             Spacer(Modifier.width(8.dp))
             IconBtn(Ico.SETTINGS, openSettings)
@@ -229,6 +265,44 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             )
         }
 
+        // The "choose location" button under the connect button: Psiphon and Firefox, like OpenRung below.
+        if (s.route.usesPsiphon) {
+            Spacer(Modifier.height(10.dp))
+            PsiphonLocationPill(s, enabled = st.phase != Phase.STOPPING) {
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+        if (s.route.usesFirefox) {
+            Spacer(Modifier.height(10.dp))
+            FxLocationPill(s, enabled = st.phase != Phase.STOPPING, hasAccount = fxHas, openAccount = openFxAccount) {
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+
+        if (s.route.usesOpenRung) {
+            Spacer(Modifier.height(10.dp))
+            OpenRungLocationButton(enabled = st.phase != Phase.STOPPING) {
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+
+        // The helper's location can be changed here while connected; Aether then starts again.
+        if (s.helperActive && !idle) {
+            Spacer(Modifier.height(10.dp))
+            HelperLocation(s, enabled = st.phase != Phase.STOPPING, idle = false, inPanel = false) { mode ->
+                if (mode == "lantern") TunnelService.selectLantern(ctx) else TunnelService.relocate(ctx)
+            }
+        }
+
+        if (s.route.usesLantern) {
+            Spacer(Modifier.height(10.dp))
+            LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle) {
+                if (!idle) TunnelService.selectLantern(ctx)
+            }
+            LanternUsageBar()
+            LanternSwitchButtons(enabled = st.phase != Phase.STOPPING) { switchTo(it) }
+        }
+
         // ---- Stats
         Spacer(Modifier.height(18.dp))
         AppCard {
@@ -244,7 +318,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             AppCard {
                 Text(
                     stringResource(R.string.proxy_info, "127.0.0.1:${s.socksPort}") +
-                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox) s.socksPort else s.httpPort}") else "",
+                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) s.socksPort else s.httpPort}") else "",
                     modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace
                 )
             }
@@ -279,30 +353,54 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             FxNoAccountCard(openFxAccount)
         }
 
+        // ---- WARP needs a registered device: say so, with a button that makes it
+        if (s.route.usesWarp && !warpReady) {
+            Spacer(Modifier.height(14.dp))
+            WarpNoIdentityCard()
+        }
+
         // ---- Connection setup: mode, core, collapsible options
         Spacer(Modifier.height(14.dp))
         AppCard(Modifier.animateContentSize()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Segmented(
-                    listOf(
-                        Family.AETHER to stringResource(R.string.core_aether),
-                        Family.PSIPHON to stringResource(R.string.core_psiphon),
-                        Family.TOR to stringResource(R.string.core_tor),
-                        Family.FIREFOX to stringResource(R.string.core_firefox)
-                    ),
-                    if (!idle && fxPeek) Family.FIREFOX else s.route.family, idle,
-                    // While connected only two tabs work: Firefox (shows the account button) and the
-                    // route that is connected right now (leaves the Firefox view again).
-                    alwaysEnabled = setOf(Family.FIREFOX, s.route.family)
-                ) { fam ->
+                // Two rows of cores: the first ones, then the added ones below them.
+                val selectedFamily = if (!idle && fxPeek) Family.FIREFOX else s.route.family
+                val currentTab = homeTab(s.route.family)
+                val selectedTab = homeTab(selectedFamily)
+                // While connected only two tabs work: Firefox (shows the account button) and the
+                // tab that is connected right now (leaves the Firefox view again).
+                val stillEnabled = setOf(HomeTab.FIREFOX, currentTab)
+                val pickTab: (HomeTab) -> Unit = { tab ->
+                    val fam = tab.family
                     if (!idle) {
-                        if (fam == Family.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
-                        else if (fam == s.route.family) fxPeek = false
-                    } else if (s.route.family != fam) up {
-                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX })
+                        if (tab == HomeTab.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
+                        else if (tab == currentTab) fxPeek = false
+                    } else up {
+                        val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN }
+                        it.copy(route = route)
                     }
                 }
-                val summary = s.activeLabel()
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Segmented(
+                        listOf(
+                            HomeTab.AETHER to stringResource(R.string.core_aether),
+                            HomeTab.PSIPHON to stringResource(R.string.core_psiphon),
+                            HomeTab.TOR to stringResource(R.string.core_tor),
+                            HomeTab.WARP to stringResource(R.string.core_warp)
+                        ),
+                        selectedTab, idle, stillEnabled, tabVersions, pickTab
+                    )
+                    Segmented(
+                        listOf(
+                            HomeTab.FIREFOX to stringResource(R.string.core_firefox),
+                            HomeTab.OPENRUNG to stringResource(R.string.core_openrung),
+                            HomeTab.LANTERN to stringResource(R.string.core_lantern)
+                        ),
+                        selectedTab, idle, stillEnabled, tabVersions, pickTab
+                    )
+                }
+                // Collected here so the summary follows a change of the WARP choices at once.
+                val summary = s.activeLabel(warpEngine)
                 val chevron by animateFloatAsState(if (panelShown) 180f else 0f, label = "chev")
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
@@ -317,18 +415,18 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                     else Icon8(Ico.CHEVRON, c.onSurfaceVariant, 20.dp, Modifier.rotate(chevron))
                 }
                 if (!idle) Hint(stringResource(R.string.locked_hint))
-                // SNI custom: one switch under the options button. On = the MASQUE handshake uses the names below
-                // (default chatgpt.com), so Wi-Fi / ADSL lines that only connect with a custom name work at once.
-                if (s.route.family == Family.AETHER && (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM)) {
-                    SniCustomQuick(s, idle)
+                if (s.route.family == Family.AETHER) {
+                    Hint(stringResource(R.string.aether_version_line, stringResource(R.string.aether_v250)))
                 }
+                // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. Same for Aether → OpenRung (the exit is the relay).
+                if (s.route.family == Family.AETHER && s.route != Route.AETHER && !s.route.usesOpenRung) ExitFilterQuick(s, idle)
                 // Connected: the options above are locked, but adding a Firefox account must stay possible
                 // (Mozilla is filtered on many networks, so the account is made while another core is on).
                 // It shows when Firefox is the route, or when the person taps the Firefox tab.
                 if (!idle && (s.route.usesFirefox || fxPeek)) FxAccountRow(openFxAccount)
                 if (panelShown) {
                     Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FamilyPanel(s.route.family, s, idle, openFxAccount)
+                        FamilyPanel(s.route.family, s, idle, openFxAccount, openSettings)
                     }
                 }
             }
@@ -371,19 +469,27 @@ private fun Stat(ico: Ico, label: String, value: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
+private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit, openSettings: () -> Unit) {
     var regionDialog by remember { mutableStateOf(false) }
     when (fam) {
         Family.AETHER -> {
+            // SNI custom, above Route: on = the MASQUE handshake uses the names below (default chatgpt.com).
+            // Gool is included: its outer hop is MASQUE.
+            if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.GOOL || s.protocol == Protocol.MIM) SniCustomQuick(s, enabled)
             Field(stringResource(R.string.route)) {
                 Chips(
-                    listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor", Route.AETHER_FIREFOX to "Aether → Firefox"),
+                    listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor", Route.AETHER_FIREFOX to "Aether → Firefox", Route.AETHER_OPENRUNG to "Aether → OpenRung"),
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
             // The Psiphon region belongs to the route choice, so it opens right under it.
             if (s.route == Route.AETHER_PSIPHON) RegionButton(s, enabled) { regionDialog = true }
             if (s.route == Route.AETHER_TOR) TorBridgePanel(s, enabled)
+            // OpenRung as the exit: its location row opens right under the route, like the Psiphon region.
+            if (s.route == Route.AETHER_OPENRUNG) {
+                OpenRungLocationButton(enabled = enabled, inPanel = true) {}
+                Text(stringResource(R.string.openrung_via_aether_hint), style = MaterialTheme.typography.bodySmall)
+            }
             // Firefox as the exit: the server choice (Auto / Fast / a country) and the account.
             if (s.route == Route.AETHER_FIREFOX) {
                 FxServerFields(s, enabled)
@@ -392,7 +498,9 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             Field(stringResource(R.string.protocol)) {
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
-            if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) {
+            // Something that helps with the handshake.
+            if (s.helperPossible) HelperFields(s, enabled)
+            if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
                 }
@@ -423,8 +531,144 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             FxServerFields(s, enabled)
             FxAccountRow(openFxAccount)
         }
+        Family.OPENRUNG -> {
+            // The panel only opens while disconnected, so there is nothing to reconnect here.
+            OpenRungLocationButton(enabled = enabled, inPanel = true) {}
+            Text(stringResource(R.string.openrung_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Family.LANTERN -> {
+            // As with OpenRung, the panel is only open while disconnected, so there is nothing to reconnect.
+            LanternLocationButton(enabled = enabled, idle = enabled, inPanel = true) {}
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                LanternRoutingChips(enabled = enabled) {}
+            }
+            Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Family.WARP -> WarpQuickPanel(enabled) {
+            SettingsJump.section = "warp"
+            openSettings()
+        }
+    }
+    // Every other core gets the same shortcut to its section of Settings (WARP has it in its own panel).
+    val section: Pair<String, Int>? = when (fam) {
+        Family.AETHER -> "core" to R.string.core_aether
+        Family.PSIPHON -> "psiphon" to R.string.core_psiphon
+        Family.TOR -> "tor" to R.string.core_tor
+        Family.FIREFOX -> "firefox" to R.string.core_firefox
+        Family.OPENRUNG -> "openrung" to R.string.core_openrung
+        Family.LANTERN -> "lantern" to R.string.core_lantern
+        Family.WARP -> null
+    }
+    if (section != null) {
+        val (id, name) = section
+        ActionRow(Ico.SETTINGS, stringResource(R.string.core_all_settings, stringResource(name))) {
+            SettingsJump.section = id
+            openSettings()
+        }
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }
+}
+
+/** The small location button under the connect button (Psiphon, Firefox and OpenRung look the same). */
+@Composable
+internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (cc.length == 2) CountryFlag(cc) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Icon8(Ico.CHEVRON, c.onSurfaceVariant, 18.dp, Modifier.rotate(-90f))
+    }
+}
+
+/** --handshake-via of Aether: which helper, and where it is (Home panel and Settings). */
+@Composable
+internal fun HelperFields(s: Settings, enabled: Boolean) {
+    Field(stringResource(R.string.helper_title)) {
+        Chips(
+            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern"),
+            s.hvMode, enabled
+        ) { v -> up { it.copy(hvMode = v) } }
+    }
+    if (s.hvMode != "off") {
+        HelperLocation(s, enabled, idle = enabled, inPanel = true) {}
+        Hint(stringResource(R.string.helper_hint))
+    }
+}
+
+/** The location button of the chosen helper. [onChanged] gets the helper's name after a new choice. */
+@Composable
+private fun HelperLocation(s: Settings, enabled: Boolean, idle: Boolean, inPanel: Boolean, onChanged: (String) -> Unit) {
+    when (s.hvMode) {
+        "openrung" -> OpenRungLocationButton(enabled = enabled, inPanel = inPanel) { onChanged("openrung") }
+        "lantern" -> LanternLocationButton(enabled = enabled, idle = idle, inPanel = inPanel) { onChanged("lantern") }
+        "psiphon" -> {
+            var open by remember { mutableStateOf(false) }
+            val name = PsiphonRegions.name(s.hvRegion, s.language)
+            LocationPill(s.hvRegion, "Psiphon · $name", enabled) { open = true }
+            // Psiphon needs a country here, so "automatic" means the default one.
+            if (open) RegionDialog(s.hvRegion, onPick = { picked ->
+                open = false
+                val cc = picked.ifEmpty { Settings().hvRegion }
+                if (cc != s.hvRegion) {
+                    up { it.copy(hvRegion = cc) }
+                    onChanged("psiphon")
+                }
+            }) { open = false }
+        }
+    }
+}
+
+@Composable
+private fun PsiphonLocationPill(s: Settings, enabled: Boolean, onChanged: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val cc = s.psiphonRegion
+    val text = if (cc.isBlank()) stringResource(R.string.region_auto) else PsiphonRegions.name(cc, s.language)
+    LocationPill(cc, text, enabled) { open = true }
+    if (open) RegionDialog(cc, onPick = { picked ->
+        open = false
+        if (picked != cc) {
+            up { it.copy(psiphonRegion = picked) }
+            onChanged()
+        }
+    }) { open = false }
+}
+
+/** Without a Firefox Account there is no location list, so the button opens the account screen. */
+@Composable
+private fun FxLocationPill(s: Settings, enabled: Boolean, hasAccount: Boolean, openAccount: () -> Unit, onChanged: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val picked = s.fxMode == "pick" && s.fxCountry.length == 2
+    val text = when {
+        picked -> PsiphonRegions.name(s.fxCountry, s.language)
+        s.fxMode == "fast" -> stringResource(R.string.fx_mode_fast)
+        else -> stringResource(R.string.fx_mode_auto)
+    }
+    LocationPill(if (picked) s.fxCountry else "", text, enabled) { if (hasAccount) open = true else openAccount() }
+    if (open) FxLocationDialog(
+        current = if (picked) s.fxCountry else "",
+        onPick = { cc ->
+            open = false
+            if (!picked || !cc.equals(s.fxCountry, true)) {
+                up { it.copy(fxMode = "pick", fxCountry = cc) }
+                onChanged()
+            }
+        },
+        onDismiss = { open = false },
+        // Back to automatic without the panel, which is locked while connected.
+        autoSelected = s.fxMode == "auto",
+        onAuto = {
+            open = false
+            if (s.fxMode != "auto") {
+                up { it.copy(fxMode = "auto") }
+                onChanged()
+            }
+        }
+    )
 }
 
 /** The "SNI custom" switch of the Home screen, with the name list that opens under it while it is on. */
@@ -455,6 +699,74 @@ private fun SniCustomQuick(s: Settings, enabled: Boolean) {
             }
         } else Hint(stringResource(R.string.sni_custom_off_note))
     }
+}
+
+/** Exit country filter (Aether --exit-loc): pick the countries from a list, no typing. Block them or allow only them. */
+@Composable
+private fun ExitFilterQuick(s: Settings, enabled: Boolean) {
+    val on = s.exitLoc.isNotBlank()
+    val block = ExitLoc.isBlock(s.exitLoc) || !on
+    val codes = ExitLoc.codes(s.exitLoc)
+    var dialog by remember { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwitchRow(stringResource(R.string.exit_filter_btn), on) { v ->
+            if (enabled) up { it.copy(exitLoc = if (v) "!IR" else "") }
+        }
+        if (on) {
+            Chips(
+                listOf(true to stringResource(R.string.exit_filter_block), false to stringResource(R.string.exit_filter_allow)),
+                block, enabled
+            ) { v -> if (enabled) up { it.copy(exitLoc = ExitLoc.build(v, ExitLoc.codes(it.exitLoc))) } }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(enabled = enabled) { dialog = true }.padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    codes.joinToString("  ") { PsiphonRegions.flag(it) + " " + it }.ifEmpty { stringResource(R.string.exit_filter_choose) },
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Icon8(Ico.CHEVRON, MaterialTheme.colorScheme.onSurfaceVariant, 20.dp)
+            }
+            Hint(stringResource(R.string.exit_filter_note))
+        }
+    }
+    if (dialog) ExitCountryDialog(
+        codes.toSet(),
+        onDone = { picked -> up { it.copy(exitLoc = ExitLoc.build(ExitLoc.isBlock(it.exitLoc), picked.sorted())) }; dialog = false }
+    ) { dialog = false }
+}
+
+/** Multi-select country list with search; Done saves the picked countries (none picked = filter off). */
+@Composable
+fun ExitCountryDialog(initial: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    val lang = SettingsStore.current.language
+    var q by remember { mutableStateOf("") }
+    var sel by remember { mutableStateOf(initial) }
+    val all = remember(lang) { ExitLoc.allCodes(lang).map { it to PsiphonRegions.name(it, lang) } }
+    val list = all.filter { q.isBlank() || it.second.contains(q, true) || it.first.contains(q, true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        confirmButton = { TextButton(onClick = { onDone(sel) }) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.exit_filter_btn), fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                SearchField(q, { q = it }, stringResource(R.string.search))
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.height(320.dp)) {
+                    items(list.size) { i ->
+                        val (cc, name) = list[i]
+                        RegionRow(PsiphonRegions.flag(cc), "$name  ($cc)", cc in sel) {
+                            sel = if (cc in sel) sel - cc else sel + cc
+                        }
+                    }
+                }
+            }
+        }
+    )
 }
 
 /** Tor bridge choice on the Home screen, including custom bridges and the button for the Telegram bridge bot. */

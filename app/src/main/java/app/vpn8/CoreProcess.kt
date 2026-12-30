@@ -24,7 +24,8 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
         val extraEnv = allArgs.filter { envRe.matches(it) }
         val nl = ctx.applicationInfo.nativeLibraryDir
         val dir = File(ctx.filesDir, "aether").apply { mkdirs() }
-        val pb = ProcessBuilder(listOf("$nl/libaether.so") + args)
+        val bin = File(nl, "libaether.so")
+        val pb = ProcessBuilder(listOf(bin.path) + args)
             .directory(dir)
             .redirectErrorStream(true)
         pb.environment().apply {
@@ -34,6 +35,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
             for (kv in extraEnv) put(kv.substringBefore('='), kv.substringAfter('='))
             put("AETHER_TOR_PT", "obfs4=$nl/liblyrebird.so;webtunnel=$nl/liblyrebird.so")
         }
+        Engine.log("core: ${bin.name} (Aether 2.5.0)")
         Engine.log("exec: aether ${args.joinToString(" ")}")
         val p = pb.start()
         proc = p
@@ -78,7 +80,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
  * uid are visible and killable, and only ones running our own native libraries are matched.
  */
 object Leftovers {
-    private val names = listOf("libaether.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so")
+    private val names = listOf("libaether.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so", "libwarpcore.so", "libopenrung.so", "libsingbox.so", "liblantern.so")
 
     fun kill(): Int {
         val me = android.os.Process.myPid()

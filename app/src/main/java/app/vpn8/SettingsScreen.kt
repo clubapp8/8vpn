@@ -5,7 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +49,26 @@ import java.io.File
 
 private fun up(f: (Settings) -> Settings) = SettingsStore.update(f)
 
+/** Set before opening Settings to land on one section: it opens and scrolls into view (read once). */
+object SettingsJump {
+    @Volatile var section: String? = null
+}
+
+/** Wraps one section, so that it scrolls into view when Settings was opened for it ([jump]). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun JumpTarget(id: String, jump: String, content: @Composable () -> Unit) {
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        if (jump == id) {
+            kotlinx.coroutines.delay(250) // let the section open first
+            view.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(view)) { content() }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     back: () -> Unit,
@@ -59,7 +84,8 @@ fun SettingsScreen(
     var confirmClear by remember { mutableStateOf(false) }
     var regionDialog by remember { mutableStateOf(false) }
     // One section open at a time; tap the header again to close it.
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val jump: String = rememberSaveable { (SettingsJump.section ?: "").also { SettingsJump.section = null } }
+    var open by rememberSaveable { mutableStateOf<String?>(jump.ifEmpty { null }) }
     fun toggle(id: String) { open = if (open == id) null else id }
     val idle = st.phase == Phase.IDLE
 
@@ -147,74 +173,81 @@ fun SettingsScreen(
             }
 
             // ---- Core and protocol
-            CollapsibleGroup(
-                stringResource(R.string.sec_core), open == "core", { toggle("core") },
-                subtitle = s.activeLabel()
-            ) {
-                Field(stringResource(R.string.protocol)) {
-                    Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }
-                }
-                Field(stringResource(R.string.transport)) {
-                    Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier) { v -> up { it.copy(carrier = v) } }
-                }
-                if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) {
-                    Field(stringResource(R.string.sni_mode)) {
-                        Chips(
-                            listOf("auto" to stringResource(R.string.sni_auto), "base" to stringResource(R.string.sni_base), "custom" to stringResource(R.string.sni_custom)),
-                            s.sniMode
-                        ) { v -> up { it.copy(sniMode = v) } }
+            JumpTarget("core", jump) {
+                val warpEngine by WarpStore.engine.collectAsStateWithLifecycle()
+                CollapsibleGroup(
+                    stringResource(R.string.sec_core), open == "core", { toggle("core") },
+                    subtitle = s.activeLabel(warpEngine)
+                ) {
+                    Field(stringResource(R.string.protocol)) {
+                        Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }
                     }
-                    when (s.sniMode) {
-                        "custom" -> {
-                            val bad = Sni.invalid(s.sniList)
-                            val good = Sni.names(s.sniList)
-                            TextRow(
-                                stringResource(R.string.sni_list), s.sniList, stringResource(R.string.sni_list_hint),
-                                singleLine = false, isError = bad.isNotEmpty() || good.isEmpty(),
-                                minHeight = 110.dp, maxHeight = 220.dp
-                            ) { v -> up { it.copy(sniList = v) } }
-                            when {
-                                good.isEmpty() -> Hint(stringResource(R.string.sni_empty), error = true)
-                                bad.isNotEmpty() -> Hint(stringResource(R.string.sni_invalid, bad.joinToString(", ")), error = true)
-                                good.size == 1 -> Hint(stringResource(R.string.sni_one_note))
-                                else -> Hint(stringResource(R.string.sni_many_note, good.size))
-                            }
+                    // Handshake helper, locked while connected like on Home.
+                    if (s.helperPossible) HelperFields(s, idle)
+                    // The helper always uses HTTP/3, so there is no transport to choose with it.
+                    if (!s.helperActive) Field(stringResource(R.string.transport)) {
+                        Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier) { v -> up { it.copy(carrier = v) } }
+                    }
+                    if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.GOOL || s.protocol == Protocol.MIM) {
+                        Field(stringResource(R.string.sni_mode)) {
+                            Chips(
+                                listOf("auto" to stringResource(R.string.sni_auto), "base" to stringResource(R.string.sni_base), "custom" to stringResource(R.string.sni_custom)),
+                                s.sniMode
+                            ) { v -> up { it.copy(sniMode = v) } }
                         }
-                        "base" -> Hint(stringResource(R.string.sni_base_note))
-                        else -> Hint(stringResource(R.string.sni_auto_note))
+                        when (s.sniMode) {
+                            "custom" -> {
+                                val bad = Sni.invalid(s.sniList)
+                                val good = Sni.names(s.sniList)
+                                TextRow(
+                                    stringResource(R.string.sni_list), s.sniList, stringResource(R.string.sni_list_hint),
+                                    singleLine = false, isError = bad.isNotEmpty() || good.isEmpty(),
+                                    minHeight = 110.dp, maxHeight = 220.dp
+                                ) { v -> up { it.copy(sniList = v) } }
+                                when {
+                                    good.isEmpty() -> Hint(stringResource(R.string.sni_empty), error = true)
+                                    bad.isNotEmpty() -> Hint(stringResource(R.string.sni_invalid, bad.joinToString(", ")), error = true)
+                                    good.size == 1 -> Hint(stringResource(R.string.sni_one_note))
+                                    else -> Hint(stringResource(R.string.sni_many_note, good.size))
+                                }
+                            }
+                            "base" -> Hint(stringResource(R.string.sni_base_note))
+                            else -> Hint(stringResource(R.string.sni_auto_note))
+                        }
                     }
+                    Field(stringResource(R.string.scan_level)) {
+                        Chips(listOf("turbo", "balanced", "thorough", "verified", "ironclad").map { it to it }, s.scan) { v -> up { it.copy(scan = v) } }
+                    }
+                    Field(stringResource(R.string.noize)) {
+                        Chips(
+                            listOf("default" to stringResource(R.string.noize_default)) + listOf("off", "light", "firewall", "balanced", "gfw", "aggressive").map { it to it },
+                            s.noize
+                        ) { v -> up { it.copy(noize = v) } }
+                    }
+                    Field(stringResource(R.string.ip_version)) {
+                        Chips(listOf("4" to "IPv4", "6" to "IPv6", "dual" to "IPv4 + IPv6"), s.ipVersion) { v -> up { it.copy(ipVersion = v) } }
+                    }
+                    SwitchRow(stringResource(R.string.quick_reconnect), s.quickReconnect) { v -> up { it.copy(quickReconnect = v) } }
+                    SwitchRow(stringResource(R.string.fresh_after_drop), s.freshAfterDrop) { v -> up { it.copy(freshAfterDrop = v) } }
+                    NumberRow(stringResource(R.string.max_tries), s.maxTries) { v -> up { it.copy(maxTries = v) } }
+                    NumberRow(stringResource(R.string.retry_delay), s.retryDelayMs) { v -> up { it.copy(retryDelayMs = v) } }
+                    NumberRow(stringResource(R.string.ping_fails), s.pingFails) { v -> up { it.copy(pingFails = v) } }
+                    NumberRow(stringResource(R.string.ping_interval), s.pingIntervalSec) { v -> up { it.copy(pingIntervalSec = v) } }
+                    TextRow(
+                        stringResource(if (s.protocol == Protocol.GOOL || s.protocol == Protocol.GOOL_CLASSIC || s.protocol == Protocol.MIM) R.string.endpoint_outer else R.string.endpoint),
+                        s.endpoint, stringResource(R.string.endpoint_hint), isError = !Endpoints.valid(s.endpoint)
+                    ) { v -> up { it.copy(endpoint = v.trim()) } }
+                    if (s.protocol == Protocol.GOOL || s.protocol == Protocol.GOOL_CLASSIC || s.protocol == Protocol.MIM) {
+                        TextRow(stringResource(R.string.endpoint_inner), s.endpoint2, stringResource(R.string.endpoint_hint), isError = !Endpoints.valid(s.endpoint2)) { v -> up { it.copy(endpoint2 = v.trim()) } }
+                    }
+                    if (!Endpoints.valid(s.endpoint) || !Endpoints.valid(s.endpoint2)) {
+                        Hint(stringResource(R.string.endpoint_invalid), error = true)
+                    } else {
+                        Hint(stringResource(R.string.endpoint_note))
+                    }
+                    TextRow(stringResource(R.string.upstream), s.upstream, stringResource(R.string.upstream_hint)) { v -> up { it.copy(upstream = v) } }
+                    ResetButton(stringResource(R.string.core_reset)) { up { it.resetCore() } }
                 }
-                Field(stringResource(R.string.scan_level)) {
-                    Chips(listOf("turbo", "balanced", "thorough", "verified", "ironclad").map { it to it }, s.scan) { v -> up { it.copy(scan = v) } }
-                }
-                Field(stringResource(R.string.noize)) {
-                    Chips(
-                        listOf("default" to stringResource(R.string.noize_default)) + listOf("off", "light", "firewall", "balanced", "gfw", "aggressive").map { it to it },
-                        s.noize
-                    ) { v -> up { it.copy(noize = v) } }
-                }
-                Field(stringResource(R.string.ip_version)) {
-                    Chips(listOf("4" to "IPv4", "6" to "IPv6", "dual" to "IPv4 + IPv6"), s.ipVersion) { v -> up { it.copy(ipVersion = v) } }
-                }
-                SwitchRow(stringResource(R.string.quick_reconnect), s.quickReconnect) { v -> up { it.copy(quickReconnect = v) } }
-                SwitchRow(stringResource(R.string.fresh_after_drop), s.freshAfterDrop) { v -> up { it.copy(freshAfterDrop = v) } }
-                NumberRow(stringResource(R.string.max_tries), s.maxTries) { v -> up { it.copy(maxTries = v) } }
-                NumberRow(stringResource(R.string.retry_delay), s.retryDelayMs) { v -> up { it.copy(retryDelayMs = v) } }
-                NumberRow(stringResource(R.string.ping_fails), s.pingFails) { v -> up { it.copy(pingFails = v) } }
-                NumberRow(stringResource(R.string.ping_interval), s.pingIntervalSec) { v -> up { it.copy(pingIntervalSec = v) } }
-                TextRow(
-                    stringResource(if (s.protocol == Protocol.GOOL || s.protocol == Protocol.GOOL_CLASSIC || s.protocol == Protocol.MIM) R.string.endpoint_outer else R.string.endpoint),
-                    s.endpoint, stringResource(R.string.endpoint_hint), isError = !Endpoints.valid(s.endpoint)
-                ) { v -> up { it.copy(endpoint = v.trim()) } }
-                if (s.protocol == Protocol.GOOL || s.protocol == Protocol.GOOL_CLASSIC || s.protocol == Protocol.MIM) {
-                    TextRow(stringResource(R.string.endpoint_inner), s.endpoint2, stringResource(R.string.endpoint_hint), isError = !Endpoints.valid(s.endpoint2)) { v -> up { it.copy(endpoint2 = v.trim()) } }
-                }
-                if (!Endpoints.valid(s.endpoint) || !Endpoints.valid(s.endpoint2)) {
-                    Hint(stringResource(R.string.endpoint_invalid), error = true)
-                } else {
-                    Hint(stringResource(R.string.endpoint_note))
-                }
-                TextRow(stringResource(R.string.upstream), s.upstream, stringResource(R.string.upstream_hint)) { v -> up { it.copy(upstream = v) } }
             }
 
             // ---- Routing
@@ -225,54 +258,97 @@ fun SettingsScreen(
             }
 
             // ---- Firefox VPN
-            CollapsibleGroup(
-                stringResource(R.string.sec_firefox), open == "firefox", { toggle("firefox") },
-                subtitle = Route.FIREFOX.let { s.copy(route = it).activeLabel() }
-            ) {
-                FxAccountRow(openFxAccount)
-                FxServerFields(s, idle)
-                Field(stringResource(R.string.fx_transport)) {
-                    Chips(listOf("h2" to "HTTP/2 (TCP)", "h3" to "HTTP/3 (QUIC)"), s.fxTransport, idle) { v -> up { it.copy(fxTransport = v) } }
+            JumpTarget("firefox", jump) {
+                CollapsibleGroup(
+                    stringResource(R.string.sec_firefox), open == "firefox", { toggle("firefox") },
+                    subtitle = Route.FIREFOX.let { s.copy(route = it).activeLabel() }
+                ) {
+                    FxAccountRow(openFxAccount)
+                    FxServerFields(s, idle)
+                    Field(stringResource(R.string.fx_transport)) {
+                        Chips(listOf("h2" to "HTTP/2 (TCP)", "h3" to "HTTP/3 (QUIC)"), s.fxTransport, idle) { v -> up { it.copy(fxTransport = v) } }
+                    }
+                    Field(stringResource(R.string.ip_version)) {
+                        Chips(listOf("auto" to "Auto", "ipv4" to "IPv4", "ipv6" to "IPv6"), s.fxIpVersion, idle) { v -> up { it.copy(fxIpVersion = v) } }
+                    }
+                    NumberRow(stringResource(R.string.fx_ping_fails), s.fxPingFails) { v -> up { it.copy(fxPingFails = v) } }
+                    SwitchRow(stringResource(R.string.fx_fallback), s.fxFallback) { v -> up { it.copy(fxFallback = v) } }
+                    Hint(stringResource(R.string.fx_fallback_note))
+                    Hint(stringResource(R.string.fx_core_credit))
+                    if (!idle) Hint(stringResource(R.string.locked_hint))
+                    Hint(stringResource(R.string.fx_http_note))
+                    ResetButton(stringResource(R.string.firefox_reset), enabled = idle) { up { it.resetFirefox() } }
                 }
-                Field(stringResource(R.string.ip_version)) {
-                    Chips(listOf("auto" to "Auto", "ipv4" to "IPv4", "ipv6" to "IPv6"), s.fxIpVersion, idle) { v -> up { it.copy(fxIpVersion = v) } }
+            }
+
+            // ---- WARP
+            JumpTarget("warp", jump) {
+                CollapsibleGroup(stringResource(R.string.core_warp), open == "warp", { toggle("warp") }) {
+                    val warpDevice by WarpStore.registered.collectAsStateWithLifecycle()
+                    val warpEngine by WarpStore.engine.collectAsStateWithLifecycle()
+                    if (warpEngine == "go" && !warpDevice) WarpNoIdentityCard()
+                    WarpPanel(idle)
+                    ResetButton(stringResource(R.string.warp_settings_reset), stringResource(R.string.warp_settings_reset_note), enabled = idle) { WarpStore.resetSettings() }
+                    if (!idle) Hint(stringResource(R.string.locked_hint))
                 }
-                NumberRow(stringResource(R.string.fx_ping_fails), s.fxPingFails) { v -> up { it.copy(fxPingFails = v) } }
-                SwitchRow(stringResource(R.string.fx_fallback), s.fxFallback) { v -> up { it.copy(fxFallback = v) } }
-                Hint(stringResource(R.string.fx_fallback_note))
-                Hint(stringResource(R.string.fx_core_credit))
-                if (!idle) Hint(stringResource(R.string.locked_hint))
-                Hint(stringResource(R.string.fx_http_note))
+            }
+
+            // ---- OpenRung
+            JumpTarget("openrung", jump) {
+                CollapsibleGroup(stringResource(R.string.core_openrung), open == "openrung", { toggle("openrung") }) {
+                    OpenRungPanel()
+                }
+            }
+
+            // ---- Lantern
+            JumpTarget("lantern", jump) {
+                CollapsibleGroup(stringResource(R.string.core_lantern), open == "lantern", { toggle("lantern") }) {
+                    LanternAccountPanel(idle)
+                    LanternUsageBar()
+
+                    LanternPanel(enabled = st.phase != Phase.STOPPING) {
+                        // Another route that is running must not be restarted for this.
+                        if (!idle && s.route.usesLantern) TunnelService.relocate(ctx)
+                    }
+
+                    LanternRecreateButton(idle)
+                }
             }
 
             // ---- Psiphon
-            CollapsibleGroup(stringResource(R.string.sec_psiphon), open == "psiphon", { toggle("psiphon") }) {
-                RegionButton(s, true) { regionDialog = true }
-                Field(stringResource(R.string.psiphon_mode)) {
-                    Chips(listOf("auto" to "Auto", "cdn" to "CDN"), s.psiphonMode) { v -> up { it.copy(psiphonMode = v) } }
+            JumpTarget("psiphon", jump) {
+                CollapsibleGroup(stringResource(R.string.sec_psiphon), open == "psiphon", { toggle("psiphon") }) {
+                    RegionButton(s, true) { regionDialog = true }
+                    Field(stringResource(R.string.psiphon_mode)) {
+                        Chips(listOf("auto" to "Auto", "cdn" to "CDN"), s.psiphonMode) { v -> up { it.copy(psiphonMode = v) } }
+                    }
+                    ResetButton(stringResource(R.string.psiphon_reset)) { up { it.resetPsiphon() } }
                 }
             }
 
             // ---- Tor
-            CollapsibleGroup(
-                stringResource(R.string.sec_tor), open == "tor", { toggle("tor") },
-                subtitle = stringResource(R.string.bridges) + ": " + when (s.torBridges) {
-                    "always" -> stringResource(R.string.bridges_always)
-                    "never" -> stringResource(R.string.bridges_never)
-                    "custom" -> stringResource(R.string.bridges_custom)
-                    else -> stringResource(R.string.bridges_auto)
+            JumpTarget("tor", jump) {
+                CollapsibleGroup(
+                    stringResource(R.string.sec_tor), open == "tor", { toggle("tor") },
+                    subtitle = stringResource(R.string.bridges) + ": " + when (s.torBridges) {
+                        "always" -> stringResource(R.string.bridges_always)
+                        "never" -> stringResource(R.string.bridges_never)
+                        "custom" -> stringResource(R.string.bridges_custom)
+                        else -> stringResource(R.string.bridges_auto)
+                    }
+                ) {
+                    Field(stringResource(R.string.bridges)) {
+                        Chips(
+                            listOf(
+                                "auto" to stringResource(R.string.bridges_auto), "always" to stringResource(R.string.bridges_always),
+                                "never" to stringResource(R.string.bridges_never), "custom" to stringResource(R.string.bridges_custom)
+                            ),
+                            s.torBridges
+                        ) { v -> up { it.copy(torBridges = v) } }
+                    }
+                    if (s.torBridges == "custom") BridgeEditor(s)
+                    ResetButton(stringResource(R.string.tor_reset), stringResource(R.string.tor_reset_note)) { up { it.resetTor() } }
                 }
-            ) {
-                Field(stringResource(R.string.bridges)) {
-                    Chips(
-                        listOf(
-                            "auto" to stringResource(R.string.bridges_auto), "always" to stringResource(R.string.bridges_always),
-                            "never" to stringResource(R.string.bridges_never), "custom" to stringResource(R.string.bridges_custom)
-                        ),
-                        s.torBridges
-                    ) { v -> up { it.copy(torBridges = v) } }
-                }
-                if (s.torBridges == "custom") BridgeEditor(s)
             }
 
             // ---- Share SOCKS5 / HTTP: ports, sharing and the addresses you can connect to
@@ -291,7 +367,10 @@ fun SettingsScreen(
                 ShareBox(s, st.phase)
 
                 // One address + port for SOCKS5 and HTTP that always carries the final output of the current mode
-                SwitchRow(stringResource(R.string.share_all), s.shareAll) { v -> up { it.copy(shareAll = v) } }
+                SwitchRow(stringResource(R.string.share_all), s.shareAll) { v ->
+                    up { it.copy(shareAll = v) }
+                    if (st.phase != Phase.IDLE) TunnelService.applyShare(ctx)
+                }
                 if (s.shareAll) {
                     PortRow(
                         stringResource(R.string.share_all_port), s.shareAllPort, s.socksPort, stringResource(R.string.port_invalid),
@@ -376,6 +455,32 @@ fun SettingsScreen(
 }
 
 
+/** A section's reset button; it asks first, because typed values are lost. */
+@Composable
+private fun ResetButton(label: String, note: String = "", enabled: Boolean = true, onReset: () -> Unit) {
+    val ctx = LocalContext.current
+    var ask by remember { mutableStateOf(false) }
+    TextButton(enabled = enabled, onClick = { ask = true }) { Text(label) }
+    if (ask) {
+        AlertDialog(
+            onDismissRequest = { ask = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text(label, fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.reset_section_warn) + if (note.isEmpty()) "" else "\n\n$note") },
+            confirmButton = {
+                TextButton(enabled = enabled, onClick = {
+                    onReset()
+                    ask = false
+                    Toast.makeText(ctx, R.string.reset_done, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+}
+
+
 /** One eye-catching box holding every address and port; tap a line to copy its host:port. */
 @Composable
 fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, status: String) {
@@ -415,7 +520,7 @@ fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, stat
 fun ShareBox(s: Settings, phase: Phase) {
     val ctx = LocalContext.current
     val exitPort = ArgBuilder.exitPort(s)
-    val httpPortEff = if (s.route.usesFirefox) exitPort else s.httpPort
+    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) exitPort else s.httpPort
     val socksAll = Hosts.clean(s.socksHost) == "0.0.0.0"
     val httpAll = Hosts.clean(s.httpHost) == "0.0.0.0"
     val socksLocalOk = !s.socksShare || socksAll

@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.sp
 
 enum class Ico {
     BACK, SETTINGS, LOGS, POWER, CHECK, CHEVRON, LOCK, DOWN, UP, BOLT, GLOBE, REFRESH,
-    COPY, SHARE, TRASH, INFO, CODE, SEND, PAUSE, PLAY, PASTE
+    COPY, SHARE, TRASH, INFO, CODE, SEND, PAUSE, PLAY, PASTE, BROADCAST
 }
 
 @Composable
@@ -136,6 +136,13 @@ fun Icon8(ico: Ico, tint: Color, sz: Dp = 22.dp, modifier: Modifier = Modifier, 
                 drawCircle(tint, radius = 2.6f * u, center = p(18f, 18f), style = st)
                 line(8.2f, 10.8f, 15.8f, 7.2f); line(8.2f, 13.2f, 15.8f, 16.8f)
             }
+            // A transmitting dot: two signal waves on each side.
+            Ico.BROADCAST -> {
+                drawCircle(tint, radius = 2f * u, center = p(12f, 12f))
+                for (r in floatArrayOf(5.5f, 9.5f)) for (start in floatArrayOf(-45f, 135f)) {
+                    drawArc(tint, startAngle = start, sweepAngle = 90f, useCenter = false, topLeft = p(12f - r, 12f - r), size = Size(2f * r * u, 2f * r * u), style = st)
+                }
+            }
             Ico.TRASH -> {
                 line(4f, 7f, 20f, 7f)
                 poly(false, 6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f)
@@ -169,13 +176,15 @@ fun LogoMark(sz: Dp) {
 }
 
 @Composable
-fun IconBtn(ico: Ico, onClick: () -> Unit, enabled: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurface) {
+fun IconBtn(ico: Ico, onClick: () -> Unit, enabled: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurface, active: Boolean = false) {
     val c = MaterialTheme.colorScheme
+    // An active toggle is filled blue in every theme, dynamic colors included.
+    val blue = Color(0xFF2F7BF6)
     Box(
-        Modifier.size(42.dp).clip(CircleShape).background(c.surfaceContainer)
-            .border(1.dp, c.outlineVariant, CircleShape).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(42.dp).clip(CircleShape).background(if (active) blue else c.surfaceContainer)
+            .border(1.dp, if (active) blue else c.outlineVariant, CircleShape).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon8(ico, tint, 20.dp) }
+    ) { Icon8(ico, if (active) Color.White else tint, 20.dp) }
 }
 
 // ───────────────────────── Containers ─────────────────────────
@@ -347,7 +356,7 @@ fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Boolean = tr
 
 /** Full-width segmented switch (2–3 options) used on the home screen. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, alwaysEnabled: Set<T> = emptySet(), onSelect: (T) -> Unit) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, alwaysEnabled: Set<T> = emptySet(), subLabels: Map<T, String> = emptyMap(), onSelect: (T) -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f).clip(RoundedCornerShape(16.dp))
@@ -362,11 +371,21 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean 
                     .clickable(enabled = enabled || v in alwaysEnabled) { onSelect(v) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (sel) c.onPrimary else c.onSurfaceVariant
-                )
+                // A very small second line inside the same 40 dp, so the button keeps its size.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (sel) c.onPrimary else c.onSurfaceVariant
+                    )
+                    subLabels[v]?.let {
+                        Text(
+                            it, maxLines = 1, softWrap = false, fontSize = 8.sp, lineHeight = 9.sp,
+                            color = (if (sel) c.onPrimary else c.onSurfaceVariant).copy(alpha = 0.75f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -414,7 +433,7 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = Color.Transparent,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
     errorContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
 )
 

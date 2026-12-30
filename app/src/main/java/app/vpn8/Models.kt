@@ -5,12 +5,14 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+/** The two Aether cores the app ships. The home screen switch picks which one runs. */
+
 const val TOR_PORT = 1820
 const val PSIPHON_PORT = 1821
 const val DEFAULT_MAX_TRIES = 3
 const val DEFAULT_RETRY_DELAY_MS = 1000
 
-enum class Family { AETHER, PSIPHON, TOR, FIREFOX }
+enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP, OPENRUNG, LANTERN }
 
 enum class Route(val family: Family) {
     AETHER(Family.AETHER),
@@ -18,15 +20,26 @@ enum class Route(val family: Family) {
     AETHER_TOR(Family.AETHER),
     /** Aether first, Firefox VPN as the exit: Mozilla is reached through Aether. */
     AETHER_FIREFOX(Family.AETHER),
+    /** Aether first, then OpenRung: the broker and the relays are reached through Aether. */
+    AETHER_OPENRUNG(Family.AETHER),
     PSIPHON_ONLY(Family.PSIPHON),
     PSIPHON_REVERSE(Family.PSIPHON),
     TOR_ONLY(Family.TOR),
     TOR_REVERSE(Family.TOR),
     /** Firefox VPN (Mozilla's servers): its own core, never chained with another one. */
-    FIREFOX(Family.FIREFOX);
+    FIREFOX(Family.FIREFOX),
+    /** WARP over MASQUE (warpcore): its own core, never chained. TCP only. */
+    WARP(Family.WARP),
+    /** OpenRung volunteer relays (orcore + sing-box) on their own. */
+    OPENRUNG(Family.OPENRUNG),
+    /** Lantern (lancore): its own core, never chained. */
+    LANTERN(Family.LANTERN);
 
     val usesPsiphon get() = this == AETHER_PSIPHON || this == PSIPHON_ONLY || this == PSIPHON_REVERSE
     val usesFirefox get() = this == FIREFOX || this == AETHER_FIREFOX
+    val usesWarp get() = this == WARP
+    val usesOpenRung get() = this == OPENRUNG || this == AETHER_OPENRUNG
+    val usesLantern get() = this == LANTERN
     val usesTor get() = this == AETHER_TOR || this == TOR_ONLY || this == TOR_REVERSE
     val noWarp get() = this == PSIPHON_ONLY || this == TOR_ONLY
     val reverse get() = this == PSIPHON_REVERSE || this == TOR_REVERSE
@@ -93,11 +106,47 @@ data class Settings(
     val fxTransport: String = "h2",    // "h2" (HTTP/2) or "h3" (HTTP/3, QUIC)
     val fxIpVersion: String = "auto",  // IP version used to reach Mozilla: auto, ipv4 or ipv6
     val fxFallback: Boolean = true,    // Firefox alone cannot reach Mozilla: try again through Aether
+    val exitLoc: String = "",          // Aether --exit-loc: refuse a tunnel whose exit country is not wanted, e.g. "!IR" or "DE,NL". Empty = off
     val sniMode: String = "auto",      // MASQUE server name: "auto" (core picks the best), "base" (www.cloudflare.com) or "custom"
     val sniList: String = "chatgpt.com", // custom mode: any number of names, one per line (or comma separated)
     val fxPingFails: Int = 5,          // Firefox routes only: failed probes in a row before the link counts as dead
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
+    // Aether --handshake-via: what helps with the handshake: "off", "psiphon", "openrung" or "lantern".
+    val hvMode: String = "off",
+    val hvRegion: String = "DE",       // Psiphon country of the helper
 )
+
+// Section resets (Settings screen): each one puts back only what its own section shows.
+
+fun Settings.resetCore(): Settings {
+    val d = Settings()
+    return copy(
+        protocol = d.protocol, carrier = d.carrier, sniMode = d.sniMode, sniList = d.sniList,
+        scan = d.scan, noize = d.noize, ipVersion = d.ipVersion,
+        quickReconnect = d.quickReconnect, freshAfterDrop = d.freshAfterDrop,
+        maxTries = d.maxTries, retryDelayMs = d.retryDelayMs,
+        pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
+        endpoint = d.endpoint, endpoint2 = d.endpoint2, upstream = d.upstream,
+        hvMode = d.hvMode, hvRegion = d.hvRegion,
+    )
+}
+
+fun Settings.resetPsiphon(): Settings {
+    val d = Settings()
+    return copy(psiphonRegion = d.psiphonRegion, psiphonMode = d.psiphonMode)
+}
+
+/** The bridge lines the person typed are kept: they can be hard to get again. */
+fun Settings.resetTor(): Settings = copy(torBridges = Settings().torBridges)
+
+/** The account and the usage alert are not part of this section. */
+fun Settings.resetFirefox(): Settings {
+    val d = Settings()
+    return copy(
+        fxMode = d.fxMode, fxCountry = d.fxCountry, fxTransport = d.fxTransport,
+        fxIpVersion = d.fxIpVersion, fxFallback = d.fxFallback, fxPingFails = d.fxPingFails,
+    )
+}
 
 private fun Settings.fxModeLabel(): String = when (fxMode) {
     "fast" -> "Fast"
@@ -105,14 +154,41 @@ private fun Settings.fxModeLabel(): String = when (fxMode) {
     else -> "Auto"
 }
 
-/** Internal SOCKS5 port of Aether when it feeds the Firefox core (Aether → Firefox). Loopback only. */
+/** Internal SOCKS5 port of Aether when it feeds another core (Aether → Firefox, Aether → OpenRung). Loopback only. */
 const val AETHER_FX_PORT = 1823
+
+/** SOCKS port of OpenRung or Lantern while it helps with the handshake of Aether 2. Loopback only. */
+const val AETHER_HV_PORT = 1824
 
 /** What the Firefox core's -country flag gets: "" = recommended, "fastest", or a country code. */
 fun Settings.fxCountryArg(): String = when (fxMode) {
     "fast" -> "fastest"
     "pick" -> fxCountry.trim().uppercase().takeIf { it.length == 2 } ?: ""
     else -> ""
+}
+
+
+/** --handshake-via needs an HTTP/3 hop: MASQUE, Gool or MASQUE-in-MASQUE. */
+val Settings.helperPossible: Boolean
+    get() = route == Route.AETHER &&
+        (protocol == Protocol.MASQUE || protocol == Protocol.GOOL || protocol == Protocol.MIM)
+val Settings.helperActive: Boolean get() = helperPossible && hvMode != "off"
+
+/** Exit-country filter helpers (Aether --exit-loc): "!IR,RU" blocks those countries, "DE,NL" allows only those. */
+object ExitLoc {
+    private val re = Regex("^!?[A-Za-z]{2}(,[A-Za-z]{2})*$")
+    fun clean(v: String): String? = v.replace(" ", "").uppercase().takeIf { re.matches(it) }
+    fun valid(v: String) = v.isBlank() || clean(v) != null
+
+    /** True = the listed countries are refused ("!IR"); false = only the listed countries are accepted ("DE,NL"). */
+    fun isBlock(v: String) = v.trim().startsWith("!")
+    fun codes(v: String): List<String> = (clean(v) ?: "").trimStart('!').split(',').filter { it.length == 2 }
+    fun build(block: Boolean, codes: Collection<String>): String =
+        if (codes.isEmpty()) "" else (if (block) "!" else "") + codes.joinToString(",")
+
+    /** Every country the person can pick (ISO 3166 codes), sorted by display name in the app language. */
+    fun allCodes(lang: String): List<String> =
+        java.util.Locale.getISOCountries().sortedBy { PsiphonRegions.name(it, lang) }
 }
 
 /** Listen-address helpers for the proxy sharing options. */
@@ -152,16 +228,23 @@ object Endpoints {
     fun valid(v: String) = v.isBlank() || clean(v) != null
 }
 
-fun Settings.activeLabel(): String = when (route) {
+
+fun Settings.activeLabel(
+    warpEngine: String = WarpStore.engine.value,
+): String = when (route) {
     Route.AETHER -> protocol.label
     Route.AETHER_PSIPHON -> "${protocol.label} → Psiphon"
     Route.AETHER_TOR -> "${protocol.label} → Tor"
     Route.PSIPHON_ONLY -> "Psiphon only"
-    Route.PSIPHON_REVERSE -> "Psiphon → MASQUE (HTTP/2)"
+    Route.PSIPHON_REVERSE -> "Psiphon → Aether · MASQUE (HTTP/2)"
     Route.TOR_ONLY -> "Tor only"
-    Route.TOR_REVERSE -> "Tor → MASQUE (HTTP/2)"
+    Route.TOR_REVERSE -> "Tor → Aether · MASQUE (HTTP/2)"
     Route.AETHER_FIREFOX -> "${protocol.label} → Firefox · " + fxModeLabel()
     Route.FIREFOX -> "Firefox VPN · " + fxModeLabel()
+    Route.WARP -> if (warpEngine == "go") "WARP · MASQUE" else "WARP · Aether · MASQUE"
+    Route.OPENRUNG -> "OpenRung"
+    Route.LANTERN -> "Lantern"
+    Route.AETHER_OPENRUNG -> "${protocol.label} → OpenRung"
 }
 
 object SettingsStore {
@@ -318,6 +401,16 @@ object SettingsStore {
             }
             prefs.edit().putInt("schema", 19).apply()
         }
+        if (prefs.getInt("schema", 0) < 20) {
+            // HTTP/3 mostly fails in Iran: put every install and update back on HTTP/2 once.
+            val cur = _flow.value
+            if (cur.carrier != "h2") {
+                val next = cur.copy(carrier = "h2")
+                _flow.value = next
+                save(next)
+            }
+            prefs.edit().putInt("schema", 20).apply()
+        }
     }
 
     fun update(f: (Settings) -> Settings) {
@@ -327,7 +420,7 @@ object SettingsStore {
     }
 
     private fun sanitize(s: Settings): Settings {
-        val socks = if (s.socksPort in 1024..65535 && s.socksPort != TOR_PORT && s.socksPort != PSIPHON_PORT && s.socksPort != AETHER_FX_PORT) s.socksPort else 1819
+        val socks = if (s.socksPort in 1024..65535 && s.socksPort != TOR_PORT && s.socksPort != PSIPHON_PORT && s.socksPort != AETHER_FX_PORT && s.socksPort != AETHER_HV_PORT) s.socksPort else 1819
         var http = if (s.httpPort in 1024..65535 && s.httpPort != TOR_PORT && s.httpPort != PSIPHON_PORT) s.httpPort else 1822
         if (http == socks) http = if (socks == 1822) 1824 else 1822
         var all = if (s.shareAllPort in 1024..65535 && s.shareAllPort != TOR_PORT && s.shareAllPort != PSIPHON_PORT) s.shareAllPort else 1830
@@ -389,9 +482,12 @@ object SettingsStore {
             fxTransport = str("fxTransport", d.fxTransport).takeIf { it == "h2" || it == "h3" } ?: d.fxTransport,
             fxFallback = prefs.getBoolean("fxFallback", d.fxFallback),
             fxPingFails = prefs.getInt("fxPingFails", d.fxPingFails),
+            exitLoc = str("exitLoc", d.exitLoc),
             sniMode = str("sniMode", d.sniMode).takeIf { it == "auto" || it == "base" || it == "custom" } ?: d.sniMode,
             sniList = str("sniList", d.sniList),
             fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
+            hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern") } ?: d.hvMode,
+            hvRegion = str("hvRegion", d.hvRegion).takeIf { it.length == 2 } ?: d.hvRegion,
             fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )
     }
@@ -421,8 +517,10 @@ object SettingsStore {
             .putString("splitMode", s.splitMode).putStringSet("splitApps", HashSet(s.splitApps))
             .putString("fxMode", s.fxMode).putString("fxCountry", s.fxCountry)
             .putString("fxTransport", s.fxTransport).putString("fxIpVersion", s.fxIpVersion).putBoolean("fxFallback", s.fxFallback).putInt("fxPingFails", s.fxPingFails)
+            .putString("exitLoc", s.exitLoc)
             .putString("sniMode", s.sniMode).putString("sniList", s.sniList)
             .putInt("fxAlertPercent", s.fxAlertPercent)
+            .putString("hvMode", s.hvMode).putString("hvRegion", s.hvRegion)
             .apply()
     }
 }

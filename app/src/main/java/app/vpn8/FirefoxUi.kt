@@ -129,7 +129,13 @@ private fun FxLocationButton(s: Settings, enabled: Boolean, onClick: () -> Unit)
 
 /** Country list from Mozilla's server list (the core fetches it); the last list is kept for offline use. */
 @Composable
-fun FxLocationDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun FxLocationDialog(
+    current: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    autoSelected: Boolean = false,
+    onAuto: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val lang = SettingsStore.current.language
     var q by remember { mutableStateOf("") }
@@ -183,6 +189,9 @@ fun FxLocationDialog(current: String, onPick: (String) -> Unit, onDismiss: () ->
                 if (loading && list.isEmpty()) Hint(stringResource(R.string.fx_loading_locations))
                 if (failed) Hint(stringResource(R.string.fx_locations_failed), error = true)
                 LazyColumn(Modifier.height(320.dp)) {
+                    if (onAuto != null) item {
+                        FxLocationRow("🌐", stringResource(R.string.fx_mode_auto), autoSelected, onAuto)
+                    }
                     items(shown) { loc ->
                         val name = PsiphonRegions.name(loc.code, lang).let { if (it == loc.code) loc.name else it }
                         FxLocationRow(
@@ -282,6 +291,8 @@ fun FxAccountScreen(back: () -> Unit) {
     val c = MaterialTheme.colorScheme
     var accounts by remember { mutableStateOf<List<FxAccountInfo>?>(Fx.cachedAccounts.value) }
     var threshold by remember { mutableFloatStateOf(95f) }
+    var failRemain by remember { mutableStateOf(-1) }
+    var failNext by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var coreFailed by remember { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -333,6 +344,8 @@ fun FxAccountScreen(back: () -> Unit) {
             accounts = r.accounts
             Fx.cachedAccounts.value = r.accounts
             threshold = r.thresholdPercent.toFloat().coerceIn(50f, 100f)
+            failRemain = r.remainingToSwitch
+            failNext = r.nextAccount
         }
         Fx.refresh(ctx)
     }
@@ -714,6 +727,8 @@ fun FxAccountScreen(back: () -> Unit) {
                             onValueChangeFinished = { saveThreshold() },
                         )
                         Hint(stringResource(R.string.fx_threshold_note))
+                        if (failRemain >= 0) Hint(stringResource(R.string.fx_failover_left, failRemain))
+                        if (failNext.isNotEmpty()) Hint(stringResource(R.string.fx_failover_next, failNext))
                     }
                 }
             }

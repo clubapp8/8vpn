@@ -12,8 +12,8 @@ android {
         applicationId = "app.vpn8"
         minSdk = 26
         targetSdk = 35
-        versionCode = 93
-        versionName = "8.10"
+        versionCode = 108
+        versionName = "8.11"
     }
 
     val ksPath = System.getenv("KEYSTORE_FILE")
@@ -92,4 +92,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     // sing-box (libbox), built by the "libbox" job of the GitHub workflow into app/libs/libbox.aar.
     implementation(files("libs/libbox.aar"))
+    // JVM unit tests (./gradlew :app:testDebugUnitTest). org.json: Android's own copy is a stub in local JVM tests.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -89,6 +89,7 @@ fun SettingsScreen(
     var open by rememberSaveable { mutableStateOf<String?>(jump.ifEmpty { null }) }
     fun toggle(id: String) { open = if (open == id) null else id }
     val idle = st.phase == Phase.IDLE
+    val backup = rememberAppBackup()
 
     Page(stringResource(R.string.settings), back, actions = {
         IconBtn(Ico.LOGS, openLogs)
@@ -422,6 +423,13 @@ fun SettingsScreen(
             }
 
             // ---- Advanced
+            // ---- Backup of Firefox accounts and V2Ray proxies
+            CollapsibleGroup(stringResource(R.string.sec_backup), open == "backup", { toggle("backup") }, subtitle = stringResource(R.string.settings) + "  ·  Firefox  ·  V2Ray") {
+                Hint(stringResource(R.string.sec_backup_note))
+                ActionRow(Ico.UP, stringResource(R.string.app_backup_save)) { backup.save() }
+                ActionRow(Ico.DOWN, stringResource(R.string.app_backup_restore)) { backup.restore() }
+            }
+
             CollapsibleGroup(stringResource(R.string.sec_advanced), open == "advanced", { toggle("advanced") }) {
                 Field(stringResource(R.string.perf_profile)) {
                     Chips(listOf("auto" to "Auto", "low" to "Low", "medium" to "Medium", "high" to "High"), s.perf) { v -> up { it.copy(perf = v) } }

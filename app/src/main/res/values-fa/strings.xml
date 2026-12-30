@@ -535,8 +535,8 @@
     <string name="v2_no">انصراف</string>
     <string name="v2_no_subs">هنوز سابسکریپشنی اضافه نشده</string>
     <string name="v2_failed_mark">ناموفق</string>
-    <string name="app_backup_save">پشتیبان‌گیری از Firefox / V2Ray</string>
-    <string name="app_backup_restore">بازیابی Firefox / V2Ray</string>
+    <string name="app_backup_save">پشتیبان‌گیری</string>
+    <string name="app_backup_restore">بازیابی</string>
     <string name="app_backup_pass_title">رمز پشتیبان</string>
     <string name="app_backup_pass_rule">دست‌کم یکی را انتخاب کنید. رمز دست‌کم ۶ نویسه باشد؛ بدون آن فایل باز نمی‌شود.</string>
     <string name="app_backup_pass">رمز</string>
@@ -544,7 +544,7 @@
     <string name="app_backup_go">ادامه</string>
     <string name="app_backup_cancel">لغو</string>
     <string name="app_backup_ask">پشتیبان بازیابی شود؟</string>
-    <string name="app_backup_text">انتخاب کنید چه چیزی بازیابی شود. پروکسی‌های V2Ray با موارد فعلی ادغام می‌شوند.</string>
+    <string name="app_backup_text">انتخاب کنید چه چیزی بازیابی شود. تنظیمات جایگزین و پروکسی‌های V2Ray ادغام می‌شوند.</string>
     <string name="app_backup_saved">پشتیبان ذخیره شد</string>
     <string name="app_backup_failed">ذخیره یا خواندن فایل ناموفق بود</string>
     <string name="app_backup_wrong">رمز اشتباه است یا فایل، پشتیبان تنظیمات نیست</string>
@@ -554,4 +554,9 @@
     <string name="app_backup_fx_failed">پردازش حساب‌های Firefox ناموفق بود</string>
     <string name="app_backup_v2_done">V2Ray بازیابی شد</string>
     <string name="app_backup_v2_failed">بازیابی V2Ray ناموفق بود</string>
+    <string name="sec_backup">پشتیبان‌گیری</string>
+    <string name="sec_backup_note">روی پشتیبان‌گیری بزنید و تیک تنظیمات، Firefox، V2Ray یا ترکیبی از آن‌ها را انتخاب کنید.</string>
+    <string name="app_backup_cfg_done">تنظیمات بازیابی شد</string>
+    <string name="app_backup_cfg_failed">بازیابی تنظیمات ناموفق بود</string>
+    <string name="app_backup_connected">برای بازیابی تنظیمات اول اتصال را قطع کنید</string>
 </resources>

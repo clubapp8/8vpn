@@ -418,6 +418,11 @@ object SettingsStore {
         }
     }
 
+    /** Reads the preferences again, after a backup wrote them. */
+    fun reload() {
+        _flow.value = sanitize(load())
+    }
+
     fun update(f: (Settings) -> Settings) {
         val next = sanitize(f(_flow.value))
         _flow.value = next

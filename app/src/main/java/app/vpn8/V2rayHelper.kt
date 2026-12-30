@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** [updated] = when [links] were downloaded (ms since 1970), 0 = unknown. */
-data class V2Sub(val url: String, val links: List<String>, val updated: Long = System.currentTimeMillis())
+data class V2Sub(val url: String, val links: List<String>, val updated: Long = System.currentTimeMillis(), val name: String = "")
 
 /**
  * [selected] = the link picked by hand, or "" for automatic choice.
@@ -87,7 +87,7 @@ object V2Store {
                     list(o.optJSONArray("manual")),
                     (0 until (subs?.length() ?: 0)).map {
                         val s = subs!!.getJSONObject(it)
-                        V2Sub(s.getString("url"), list(s.optJSONArray("links")), s.optLong("updated"))
+                        V2Sub(s.getString("url"), list(s.optJSONArray("links")), s.optLong("updated"), s.optString("name"))
                     },
                     o.optString("selected"),
                     o.optJSONObject("delays")?.let { m -> m.keys().asSequence().map { it.toString() }.associateWith { m.getInt(it) } } ?: emptyMap(),
@@ -109,7 +109,7 @@ object V2Store {
         _flow.value = d
         val o = JSONObject()
             .put("manual", JSONArray(d.manual))
-            .put("subs", JSONArray(d.subs.map { JSONObject().put("url", it.url).put("links", JSONArray(it.links)).put("updated", it.updated) }))
+            .put("subs", JSONArray(d.subs.map { JSONObject().put("url", it.url).put("links", JSONArray(it.links)).put("updated", it.updated).put("name", it.name) }))
             .put("selected", d.selected)
             .put("delays", JSONObject(d.delays))
             .put("sorted", d.sorted)
@@ -379,14 +379,14 @@ object V2Tester {
     val progress = MutableStateFlow<Pair<Int, Int>?>(null)
 
     @Synchronized
-    fun start(context: Context) {
+    fun start(context: Context, only: Collection<String>? = null) {
         if (job?.isCompleted == false) return
         val ctx = context.applicationContext
         val core = V2rayCore(ctx)
         if (!core.available) return
         job = scope.launch {
             try {
-                val nodes = V2Store.load(ctx).all.mapNotNull { l -> runCatching { l to V2Links.parse(l) }.getOrNull() }
+                val nodes = (only?.distinct() ?: V2Store.load(ctx).all).mapNotNull { l -> runCatching { l to V2Links.parse(l) }.getOrNull() }
                 var done = 0
                 progress.value = 0 to nodes.size
                 for (batch in nodes.chunked(BATCH)) {

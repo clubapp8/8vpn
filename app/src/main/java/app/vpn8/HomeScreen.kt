@@ -298,7 +298,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             Spacer(Modifier.height(10.dp))
             var page by remember { mutableStateOf(false) }
             var before by remember { mutableStateOf("") }
-            V2rayRow(enabled = st.phase != Phase.STOPPING) {
+            V2rayPill(enabled = st.phase != Phase.STOPPING) {
                 before = V2Store.load(ctx).selected
                 page = true
             }
@@ -560,7 +560,12 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             }
             Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
         }
-        Family.V2RAY -> Text(stringResource(R.string.v2_hint), style = MaterialTheme.typography.bodySmall)
+        Family.V2RAY -> {
+            var page by remember { mutableStateOf(false) }
+            V2rayRow(enabled) { page = true }
+            if (page) V2rayPage { page = false }
+            Text(stringResource(R.string.v2_hint), style = MaterialTheme.typography.bodySmall)
+        }
         Family.WARP -> WarpQuickPanel(enabled) {
             SettingsJump.section = "warp"
             openSettings()

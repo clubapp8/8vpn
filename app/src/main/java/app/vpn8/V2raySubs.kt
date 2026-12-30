@@ -28,7 +28,7 @@ object V2Subs {
                 Engine.log("V2Ray: a subscription could not be updated")
                 continue
             }
-            V2Store.update(ctx) { s -> s.copy(subs = s.subs.map { if (it.url == sub.url) V2Sub(sub.url, links) else it }) }
+            V2Store.update(ctx) { s -> s.copy(subs = s.subs.map { if (it.url == sub.url) it.copy(links = links, updated = System.currentTimeMillis()) else it }) }
             Engine.log("V2Ray: subscription updated (${links.size} proxies)")
         }
     }

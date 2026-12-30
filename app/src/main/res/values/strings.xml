@@ -489,4 +489,5 @@
     <string name="helper_title">Handshake helper</string>
     <string name="helper_off">Off</string>
     <string name="helper_hint">The helper is used for the handshake only; traffic then goes direct, and the exit stays in the helper\'s country. Uses HTTP/3 and IPv4. Experimental.</string>
+    <string name="helper_tor_hint">Tor is slow and its exit country is random, so the handshake often fails. Try another helper if it does.</string>
 </resources>

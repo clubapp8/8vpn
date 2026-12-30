@@ -111,7 +111,7 @@ data class Settings(
     val sniList: String = "chatgpt.com", // custom mode: any number of names, one per line (or comma separated)
     val fxPingFails: Int = 5,          // Firefox routes only: failed probes in a row before the link counts as dead
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
-    // Aether --handshake-via: what helps with the handshake: "off", "psiphon", "openrung" or "lantern".
+    // Aether --handshake-via: what helps with the handshake: "off", "psiphon", "openrung", "lantern", "tor" or "firefox".
     val hvMode: String = "off",
     val hvRegion: String = "DE",       // Psiphon country of the helper
 )
@@ -157,7 +157,7 @@ private fun Settings.fxModeLabel(): String = when (fxMode) {
 /** Internal SOCKS5 port of Aether when it feeds another core (Aether → Firefox, Aether → OpenRung). Loopback only. */
 const val AETHER_FX_PORT = 1823
 
-/** SOCKS port of OpenRung or Lantern while it helps with the handshake of Aether 2. Loopback only. */
+/** SOCKS port of OpenRung, Lantern, Tor or Firefox VPN while it helps with the handshake of Aether 2. Loopback only. */
 const val AETHER_HV_PORT = 1824
 
 /** What the Firefox core's -country flag gets: "" = recommended, "fastest", or a country code. */
@@ -486,7 +486,7 @@ object SettingsStore {
             sniMode = str("sniMode", d.sniMode).takeIf { it == "auto" || it == "base" || it == "custom" } ?: d.sniMode,
             sniList = str("sniList", d.sniList),
             fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
-            hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern") } ?: d.hvMode,
+            hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern", "tor", "firefox") } ?: d.hvMode,
             hvRegion = str("hvRegion", d.hvRegion).takeIf { it.length == 2 } ?: d.hvRegion,
             fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )

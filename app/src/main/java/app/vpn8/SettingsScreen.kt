@@ -183,7 +183,7 @@ fun SettingsScreen(
                         Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }
                     }
                     // Handshake helper, locked while connected like on Home.
-                    if (s.helperPossible) HelperFields(s, idle)
+                    if (s.helperPossible) HelperFields(s, idle, openFxAccount)
                     // The helper always uses HTTP/3, so there is no transport to choose with it.
                     if (!s.helperActive) Field(stringResource(R.string.transport)) {
                         Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier) { v -> up { it.copy(carrier = v) } }

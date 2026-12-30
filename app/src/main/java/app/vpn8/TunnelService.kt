@@ -653,12 +653,19 @@ class TunnelService : VpnService() {
         return startAether(s, port, fresh)
     }
 
-    /** OpenRung or Lantern on their own port first; Aether then makes its handshake through it. */
+    /** OpenRung, Lantern, Tor or Firefox VPN on their own port first; Aether then makes its handshake through it. */
     private suspend fun startWithHelper(s: Settings, port: Int, fresh: Boolean): Boolean {
         withContext(Dispatchers.IO) { Leftovers.kill() }
         fxFatal = null
         relocateRequested = false
-        val up = if (s.hvMode == "lantern") {
+        // The other cores as helpers: each listens on the loopback helper port only.
+        val own = s.copy(socksPort = AETHER_HV_PORT, socksShare = false, httpEnabled = false, httpShare = false, hvMode = "off")
+        val up = if (s.hvMode == "tor") {
+            // A second Aether process that runs Tor alone; ready once a real request got through.
+            startAether(own.copy(route = Route.TOR_ONLY), AETHER_HV_PORT, fresh)
+        } else if (s.hvMode == "firefox") {
+            startFirefox(own, AETHER_HV_PORT)
+        } else if (s.hvMode == "lantern") {
             if (!LanternCore(this).available) { fxFatal = getString(R.string.lantern_err_missing); return false }
             // No automatic route switch for a helper.
             runLantern(AETHER_HV_PORT, LanternCore.savedServer(this), switchWhenUsedUp = false)

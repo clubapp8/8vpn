@@ -499,7 +499,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
             // Something that helps with the handshake.
-            if (s.helperPossible) HelperFields(s, enabled)
+            if (s.helperPossible) HelperFields(s, enabled, openFxAccount)
             if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
@@ -587,15 +587,24 @@ internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: (
 
 /** --handshake-via of Aether: which helper, and where it is (Home panel and Settings). */
 @Composable
-internal fun HelperFields(s: Settings, enabled: Boolean) {
+internal fun HelperFields(s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
     Field(stringResource(R.string.helper_title)) {
         Chips(
-            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern"),
+            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern", "tor" to "Tor", "firefox" to "Firefox"),
             s.hvMode, enabled
         ) { v -> up { it.copy(hvMode = v) } }
     }
     if (s.hvMode != "off") {
         HelperLocation(s, enabled, idle = enabled, inPanel = true) {}
+        // Tor needs its bridges and Firefox VPN its server and account.
+        if (s.hvMode == "tor") {
+            TorBridgePanel(s, enabled)
+            Hint(stringResource(R.string.helper_tor_hint))
+        }
+        if (s.hvMode == "firefox") {
+            FxServerFields(s, enabled)
+            FxAccountRow(openFxAccount)
+        }
         Hint(stringResource(R.string.helper_hint))
     }
 }

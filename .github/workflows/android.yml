@@ -1,9 +1,7 @@
-name: Build APKs
+name: Android 8+
 
 on:
-  push:
-    branches: [main, master]
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
     inputs:
       singbox_ref:
@@ -163,7 +161,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: native-${{ matrix.abi }}
+          name: android-native-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -234,7 +232,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: fxcore-${{ matrix.abi }}
+          name: android-fxcore-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -293,7 +291,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: warpcore-${{ matrix.abi }}
+          name: android-warpcore-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -361,7 +359,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: orcore-${{ matrix.abi }}
+          name: android-orcore-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -451,7 +449,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: singbox-${{ matrix.abi }}
+          name: android-singbox-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -510,7 +508,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: libbox
+          name: android-libbox
           path: sing-box/libbox.aar
           if-no-files-found: error
 
@@ -579,13 +577,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lancore-${{ matrix.abi }}
+          name: android-lancore-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lancore-modules-${{ matrix.abi }}
+          name: android-lancore-modules-${{ matrix.abi }}
           path: |
             lancore/go.mod
             lancore/go.sum
@@ -613,19 +611,19 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: libbox
+          name: android-libbox
           path: app/libs
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{native,fxcore,warpcore,orcore,singbox}-*"
+          pattern: "android-{native,fxcore,warpcore,orcore,singbox}-*"
           path: app/src/main/jniLibs
           merge-multiple: true
 
       # May find nothing (the lancore job is optional). "lancore-a*" leaves out lancore-modules-*.
       - uses: actions/download-artifact@v4
         with:
-          pattern: "lancore-a*"
+          pattern: "android-lancore-a*"
           path: app/src/main/jniLibs
           merge-multiple: true
 
@@ -698,31 +696,18 @@ jobs:
       # but now every zip holds a single APK).
       - uses: actions/upload-artifact@v4
         with:
-          name: 8VPN-arm64-v8a
+          name: android-8VPN-arm64-v8a
           path: out/8VPN-arm64-v8a.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: 8VPN-armeabi-v7a
+          name: android-8VPN-armeabi-v7a
           path: out/8VPN-armeabi-v7a.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: 8VPN-universal
+          name: android-8VPN-universal
           path: out/8VPN-universal.apk
           if-no-files-found: error
-
-      # A v* tag push publishes that tag. A push to main/master or a manual run on them uploads the APKs
-      # to a DRAFT release "build-<run>": only the repository's writers see it until it is published by hand.
-      - name: Upload APKs to a release
-        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
-          target_commitish: ${{ github.sha }}
-          draft: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-          body_path: RELEASE_NOTES.md
-          fail_on_unmatched_files: true
-          files: out/*.apk

@@ -1,0 +1,469 @@
+name: Android TV
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      aether_repo:
+        description: "Aether repository for the 2.5.0 core"
+        default: "CluvexStudio/Aether"
+      aether_ref:
+        description: "2.5.0 tag or commit"
+        default: "v2.5.0"
+      aether288_ref:
+        description: "clubapp8/8_Aether tag, branch or commit (2.8.8 source)"
+        default: "main"
+      singbox_ref:
+        description: "sing-box tag (the libbox library is built from it)"
+        default: "v1.13.21"
+      fxcore_repo:
+        description: "Firefox VPN core repository"
+        default: "armanlife/arman-vpn-client"
+      fxcore_ref:
+        description: "Firefox VPN core tag, branch or full commit hash"
+        default: "984fcea2a2380bb9f591a52d60accb70f5726a7d"
+
+permissions:
+  contents: write
+
+env:
+  # Upstream refs. Change them here if you want other versions.
+  AETHER_REPO: ${{ inputs.aether_repo || 'CluvexStudio/Aether' }}
+  AETHER_REF: ${{ inputs.aether_ref || 'v2.5.0' }}
+  AETHER288_REPO: clubapp8/8_Aether
+  AETHER288_REF: ${{ inputs.aether288_ref || 'main' }}
+  HEV_REF: 2.19.0
+  SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
+  FXCORE_REPO: ${{ inputs.fxcore_repo || 'armanlife/arman-vpn-client' }}
+  FXCORE_REF: ${{ inputs.fxcore_ref || '984fcea2a2380bb9f591a52d60accb70f5726a7d' }}
+
+jobs:
+  native:
+    name: Native libs (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   target: aarch64-linux-android,   goarch: arm64, goarm: "" }
+          - { abi: armeabi-v7a, target: armv7-linux-androideabi, goarch: arm,   goarm: "7" }
+          - { abi: x86_64,      target: x86_64-linux-android,    goarch: amd64, goarm: "" }
+    steps:
+      - name: Checkout (this repo)
+        uses: actions/checkout@v4
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the android-tv project
+        shell: bash
+        run: |
+          mv android-tv "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - name: Checkout Aether
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AETHER_REPO }}
+          ref: ${{ env.AETHER_REF }}
+          path: aether-src
+          persist-credentials: false
+
+      - name: Checkout Aether 2.8.8
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AETHER288_REPO }}
+          ref: ${{ env.AETHER288_REF }}
+          path: aether288-src
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - uses: lukka/get-cmake@latest
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build Psiphon and Lyrebird (Go)
+        run: |
+          out="$GITHUB_WORKSPACE/stage/pt"
+          mkdir -p "$out"
+          bash aether-src/pt-build.sh linux ${{ matrix.goarch }} "$out" "${{ matrix.goarm }}"
+          bash aether-src/psiphon-build.sh linux ${{ matrix.goarch }} "$out" "${{ matrix.goarm }}"
+          ls -l "$out"
+
+      - name: Build Aether (Rust, with Tor)
+        working-directory: aether-src/aether
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          under=$(echo "${{ matrix.target }}" | tr '-' '_')
+          export "BORING_BSSL_RUST_CPPLIB_${under}=static:-bundle=c++"
+          cargo ndk -t ${{ matrix.abi }} --platform 26 build --release --features tor
+          bin="target/${{ matrix.target }}/release/aether"
+          needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "aether NEEDED: $needed"
+          if grep -qx 'libc++_shared.so' <<<"$needed"; then
+            echo "ERROR: aether still needs libc++_shared.so"; exit 1
+          fi
+
+      - name: Build Aether 2.8.8 (Rust, with Tor)
+        working-directory: aether288-src/aether
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          grep -q '^version = "2.8.8"' Cargo.toml || { echo "ERROR: this is not Aether 2.8.8"; exit 1; }
+          under=$(echo "${{ matrix.target }}" | tr '-' '_')
+          export "BORING_BSSL_RUST_CPPLIB_${under}=static:-bundle=c++"
+          cargo ndk -t ${{ matrix.abi }} --platform 26 build --release --features tor
+          bin="target/${{ matrix.target }}/release/aether"
+          if readelf -d "$bin" | grep -q 'libc++_shared.so'; then
+            echo "ERROR: aether 2.8.8 still needs libc++_shared.so"; exit 1
+          fi
+
+      - name: Build hev-socks5-tunnel (JNI library)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          git clone --recursive --depth 1 --branch "$HEV_REF" https://github.com/heiher/hev-socks5-tunnel.git hev
+          cd hev
+          "$ANDROID_NDK_HOME/ndk-build" \
+            NDK_PROJECT_PATH="$PWD" \
+            APP_BUILD_SCRIPT="$PWD/Android.mk" \
+            NDK_APPLICATION_MK="$PWD/Application.mk" \
+            APP_ABI=${{ matrix.abi }} \
+            APP_PLATFORM=android-26 \
+            NDK_LIBS_OUT="$PWD/libs" \
+            NDK_OUT="$PWD/obj" \
+            -j"$(nproc)"
+          ls -l "libs/${{ matrix.abi }}"
+
+      - name: Stage native files
+        run: |
+          d="stage/jni/${{ matrix.abi }}"
+          mkdir -p "$d"
+          cp "aether-src/aether/target/${{ matrix.target }}/release/aether" "$d/libaether.so"
+          cp "aether288-src/aether/target/${{ matrix.target }}/release/aether" "$d/libaether288.so"
+          cp stage/pt/psiphon-tunnel-core "$d/libpsiphon.so"
+          cp stage/pt/lyrebird            "$d/liblyrebird.so"
+          cp "hev/libs/${{ matrix.abi }}/libhev-socks5-tunnel.so" "$d/libhev-socks5-tunnel.so"
+          ls -l "$d"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-native-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+  fxcore:
+    name: Firefox VPN core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
+          - { abi: x86_64,      goarch: amd64, goarm: "" }
+    steps:
+      - name: Checkout (this repo)
+        uses: actions/checkout@v4
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the android-tv project
+        shell: bash
+        run: |
+          mv android-tv "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - name: Checkout the Firefox VPN core source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FXCORE_REPO }}
+          ref: ${{ env.FXCORE_REF }}
+          path: fx-src
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: fx-src/core/go.mod
+          cache: false
+
+      # The core keeps its packages under internal/, so the runner is built inside its module.
+      - name: Add the 8 VPN runner
+        run: |
+          mkdir -p fx-src/core/cmd/fxcore
+          cp fxcore/main.go fxcore/extra-roots.pem fx-src/core/cmd/fxcore/
+
+      # A static Linux binary, shipped as lib*.so and run from nativeLibraryDir like Psiphon and Lyrebird.
+      - name: Build libfxcore.so
+        working-directory: fx-src/core
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          go build -trimpath \
+            -ldflags "-s -w -buildid= -X github.com/armanlife/arman-vpn-client/core/internal/version.Current=1.0.22" \
+            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libfxcore.so" ./cmd/fxcore
+          ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-fxcore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+  libbox:
+    name: sing-box library (libbox)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sing-box
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.SINGBOX_REF }}
+          path: sing-box
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Same gomobile fork, flags and Java package as sing-box's own Android build
+      # (cmd/internal/build_libbox), with only the features this app needs:
+      # the gVisor TUN stack and the Clash API that libbox's service always creates (no Tailscale, no Naive).
+      # arm + arm64 cover the TV boxes (x86_64 falls back to hev-socks5-tunnel).
+      - name: Build libbox.aar
+        working-directory: sing-box
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+          go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          version="${SINGBOX_REF#v}"
+          gomobile bind -v \
+            -o libbox.aar \
+            -target android/arm,android/arm64 \
+            -androidapi 23 \
+            -javapkg=io.nekohasekai \
+            -libname=box \
+            -trimpath -buildvcs=false \
+            -ldflags "-X github.com/sagernet/sing-box/constant.Version=${version} -X internal/godebug.defaultGODEBUG=multipathtcp=0 -s -w -buildid= -checklinkname=0" \
+            -tags "with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0" \
+            ./experimental/libbox
+          ls -l libbox.aar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-libbox
+          path: sing-box/libbox.aar
+          if-no-files-found: error
+
+  # Lantern core (lancore/), shipped as liblantern.so. The apk job waits for this job but does not
+  # require it: when it fails, the APKs are built without Lantern and a warning is shown.
+  lancore:
+    name: Lantern core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: auto
+      TAGS: novpn,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,badlinkname,tfogo_checklinkname0
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the android-tv project
+        shell: bash
+        run: |
+          mv android-tv "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - name: Resolve modules
+        working-directory: lancore
+        run: |
+          bash patch-radiance.sh
+          go mod tidy
+
+      - name: Build liblantern.so
+        working-directory: lancore
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          # go-libutp is C++, so CXX must be the NDK compiler too (the default is the runner's g++).
+          # libc++ is linked statically because the APK does not ship libc++_shared.so.
+          toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$toolchain/$CLANG" CXX="$toolchain/$CLANG++" \
+            go build -trimpath -buildvcs=false -tags "$TAGS" -ldflags "-s -w -buildid= -checklinkname=0 -extldflags=-static-libstdc++" \
+            -o "$out/liblantern.so" .
+          needed=$(readelf -d "$out/liblantern.so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "liblantern NEEDED: $needed"
+          if grep -qx 'libc++_shared.so' <<<"$needed"; then
+            echo "ERROR: liblantern.so still needs libc++_shared.so"; exit 1
+          fi
+          size=$(stat -c %s "$out/liblantern.so")
+          zipped=$(gzip -9 -c "$out/liblantern.so" | wc -c)
+          echo "liblantern.so (${{ matrix.abi }}): $((size / 1048576)) MiB, compressed: $((zipped / 1048576)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-lancore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-lancore-modules-${{ matrix.abi }}
+          path: |
+            lancore/go.mod
+            lancore/go.sum
+
+      # After the upload: a failing test marks the run but does not drop the library.
+      # The tests run on the runner itself, so once is enough.
+      - name: Vet and test
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: lancore
+        run: |
+          go vet -tags "$TAGS" .
+          go test -count=1 -tags "$TAGS" -ldflags=-checklinkname=0 .
+
+  apk:
+    name: Build APK
+    needs: [native, fxcore, libbox, lancore]
+    # Lantern is optional: when its job fails the APKs are built without it (with a warning).
+    if: >-
+      ${{ !cancelled() && needs.native.result == 'success' && needs.fxcore.result == 'success' &&
+      needs.libbox.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the android-tv project
+        shell: bash
+        run: |
+          mv android-tv "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tv-libbox
+          path: app/libs
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "tv-{native,fxcore}-*"
+          path: app/src/main/jniLibs
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "tv-lancore-a*"
+          path: app/src/main/jniLibs
+          merge-multiple: true
+
+      - name: Check native libs
+        run: |
+          find app/src/main/jniLibs -type f | sort
+          for abi in arm64-v8a armeabi-v7a; do
+            for lib in libaether.so libaether288.so libfxcore.so; do
+              test -f "app/src/main/jniLibs/$abi/$lib" || { echo "::error::$abi/$lib is missing"; exit 1; }
+            done
+            test -f "app/src/main/jniLibs/$abi/liblantern.so" || echo "::warning::$abi has no Lantern core"
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Decode keystore (optional)
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::error::KEYSTORE_BASE64 secret is missing. Refusing to build with a random debug key, because APKs signed that way cannot update an installed 8 VPN (App not installed). Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Assemble release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          ls -l app/build/outputs/apk/release
+          src=app/build/outputs/apk/release
+          cp $src/app-universal-release.apk   out/8vpn_tv_universal.apk
+          cp $src/app-arm64-v8a-release.apk   out/8vpn_tv_arm64-v8a.apk
+          cp $src/app-armeabi-v7a-release.apk out/8vpn_tv_armeabi-v7a.apk
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-8vpn_tv_apks
+          path: out/*.apk
+          if-no-files-found: error

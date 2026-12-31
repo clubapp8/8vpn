@@ -1,0 +1,622 @@
+name: Linux
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      aether_repo:
+        description: "Aether repository (same as the Android app; use your own fork if you changed the core)"
+        default: "clubapp8/8_Aether"
+      aether_ref:
+        description: "Aether tag, branch or full commit hash"
+        default: "main"
+      singbox_version:
+        description: "sing-box version (without v)"
+        default: "1.13.21"
+      fxcore_repo:
+        description: "Firefox VPN core repository"
+        default: "clubapp8/ClubWizard"
+      fxcore_ref:
+        description: "Firefox VPN core tag, branch or full commit hash"
+        default: "2212663cf68e01cc0361aa89435df3056de2003d"
+
+env:
+  AETHER250_REPO: CluvexStudio/Aether
+  AETHER250_REF: 88393a60b4976f334446ce59f125fa7426fa4ec7   # v2.5.0
+  AETHER_REPO: ${{ inputs.aether_repo || 'clubapp8/8_Aether' }}
+  AETHER_REF: ${{ inputs.aether_ref || 'main' }}
+  SINGBOX_VERSION: ${{ inputs.singbox_version || '1.13.21' }}
+  FXCORE_REPO: ${{ inputs.fxcore_repo || 'clubapp8/ClubWizard' }}
+  FXCORE_REF: ${{ inputs.fxcore_ref || '2212663cf68e01cc0361aa89435df3056de2003d' }}
+  FXCORE_VERSION: "1.0.22"
+  APP_VERSION: "8.11"
+  TARGET_OS: linux
+  # Everything is built on Ubuntu 22.04 (glibc 2.35), so the programs also run on older distributions.
+
+jobs:
+  # Firefox VPN core: the same runner as the Android app and the Windows build (cmd/fxcore in ClubWizard), built for Linux.
+  fxcore:
+    name: Firefox VPN core (linux-amd64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout (this repo)
+        uses: actions/checkout@v5
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the desktop project
+        shell: bash
+        run: |
+          mv desktop "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - name: Checkout the Firefox VPN core source
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.FXCORE_REPO }}
+          ref: ${{ env.FXCORE_REF }}
+          path: fx-src
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: fx-src/go.mod
+          cache: false
+
+      - name: Build fxcore
+        working-directory: fx-src
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/fxcore-dist"
+          go build -trimpath \
+            -ldflags "-s -w -buildid= -X github.com/clubapp8/ClubWizard/internal/version.Current=${{ env.FXCORE_VERSION }}" \
+            -o "$GITHUB_WORKSPACE/fxcore-dist/fxcore" ./cmd/fxcore
+
+      - name: Check and fingerprint the binary
+        working-directory: fxcore-dist
+        run: |
+          head -c 4 fxcore | grep -q ELF || { echo "fxcore is not a Linux executable"; exit 1; }
+          sha256sum fxcore | cut -d' ' -f1 > fxcore.sha256
+          echo "${{ env.FXCORE_REPO }}@${{ env.FXCORE_REF }}" > fxcore.ref
+          ls -l; cat fxcore.sha256 fxcore.ref
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-fxcore-linux-amd64
+          path: fxcore-dist/
+          if-no-files-found: error
+
+  # Psiphon and Lyrebird (the pt/ folder) come from the Aether repo's own scripts, exactly like on Android.
+  aether-pt:
+    name: Aether transports (psiphon + lyrebird, linux-amd64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Aether
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.AETHER_REPO }}
+          ref: ${{ env.AETHER_REF }}
+          path: aether-src
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Build Psiphon and Lyrebird (Go)
+        run: |
+          out="$GITHUB_WORKSPACE/pt-dist"
+          mkdir -p "$out"
+          bash aether-src/pt-build.sh linux amd64 "$out" ""
+          bash aether-src/psiphon-build.sh linux amd64 "$out" ""
+          ls -l "$out"
+          test -n "$(ls "$out" | grep -i '^lyrebird')" || { echo "lyrebird was not built"; exit 1; }
+          test -n "$(ls "$out" | grep -i '^psiphon')" || { echo "psiphon was not built"; exit 1; }
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-aether-pt-linux-amd64
+          path: pt-dist/
+          if-no-files-found: error
+
+  aether:
+    name: Aether core (linux-amd64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Aether
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.AETHER_REPO }}
+          ref: ${{ env.AETHER_REF }}
+          path: aether-src
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential cmake nasm pkg-config perl
+
+      - name: Build Aether (Rust, with Tor)
+        working-directory: aether-src/aether
+        run: |
+          cargo build --release --features tor
+          mkdir -p "$GITHUB_WORKSPACE/aether-dist"
+          cp target/release/aether "$GITHUB_WORKSPACE/aether-dist/aether"
+
+      - name: Check and fingerprint the binary
+        working-directory: aether-dist
+        run: |
+          head -c 4 aether | grep -q ELF || { echo "aether is not a Linux executable"; exit 1; }
+          sha256sum aether | cut -d' ' -f1 > aether.sha256
+          echo "${{ env.AETHER_REPO }}@${{ env.AETHER_REF }}@$(git -C ../aether-src rev-parse --short=10 HEAD)" > aether.ref
+          ls -l; cat aether.sha256 aether.ref
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-aether-linux-amd64
+          path: aether-dist/
+          if-no-files-found: error
+
+  # Second Aether core (2.5.0, upstream), the same pair as the Android app. 2.5.0 has --handshake-via.
+  aether250:
+    name: Aether 2.5.0 core (linux-amd64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Aether 2.5.0
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.AETHER250_REPO }}
+          ref: ${{ env.AETHER250_REF }}
+          path: aether250-src
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      - name: Build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential cmake nasm pkg-config perl
+
+      - name: Build Aether 2.5.0 (Rust, with Tor)
+        shell: bash
+        working-directory: aether250-src/aether
+        run: |
+          grep -q '^version = "2.5.0"' Cargo.toml || { echo "this is not Aether 2.5.0"; exit 1; }
+          cargo build --release --features tor
+          mkdir -p "$GITHUB_WORKSPACE/aether250-dist"
+          cp target/release/aether "$GITHUB_WORKSPACE/aether250-dist/aether250"
+
+      - name: Check and fingerprint the binary
+        shell: bash
+        working-directory: aether250-dist
+        run: |
+          test "$(head -c 4 aether250 | tail -c 3)" = "ELF" || { echo "not a Linux executable"; exit 1; }
+          sha256sum aether250 | cut -d' ' -f1 > aether250.sha256
+          echo "${{ env.AETHER250_REPO }}@${{ env.AETHER250_REF }}" > aether250.ref
+          ls -l; cat aether250.sha256 aether250.ref
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-aether250-linux-amd64
+          path: aether250-dist/
+          if-no-files-found: error
+
+  # WARP core (MASQUE). warpcore/ is an unchanged copy of the Android app's warpcore/; the Go tests run on this OS.
+  warpcore:
+    name: WARP core (linux-amd64)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the desktop project
+        shell: bash
+        run: |
+          mv desktop "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      # warpcore/ has no go.sum: resolve the modules here (gVisor is pinned in go.mod).
+      # sum.golang.org often answers 404 for a fresh gVisor revision, so that one module skips it.
+      - name: Resolve modules
+        working-directory: warpcore
+        env:
+          GONOSUMDB: gvisor.dev
+        run: |
+          for i in 1 2 3 4; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt $i), retrying"
+            sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Go tests
+        working-directory: warpcore
+        run: go test -count=1 ./...
+
+      - name: Build warpcore
+        working-directory: warpcore
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/warpcore-dist"
+          go build -trimpath -ldflags "-s -w -buildid=" -o "$GITHUB_WORKSPACE/warpcore-dist/warpcore" .
+
+      - name: Check and fingerprint the binary
+        working-directory: warpcore-dist
+        run: |
+          head -c 4 warpcore | grep -q ELF || { echo "warpcore is not a Linux executable"; exit 1; }
+          sha256sum warpcore | cut -d' ' -f1 > warpcore.sha256
+          echo "$GITHUB_REPOSITORY@$GITHUB_SHA:warpcore" > warpcore.ref
+          ls -l; cat warpcore.sha256 warpcore.ref
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-warpcore-linux-amd64
+          path: warpcore-dist/
+          if-no-files-found: error
+
+  # OpenRung core. orcore/ is an unchanged copy of the Android app's orcore/ (with its patched connectcore).
+  # It runs a separate sing-box: here the same official release the app already ships.
+  orcore:
+    name: OpenRung core (linux-amd64)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the desktop project
+        shell: bash
+        run: |
+          mv desktop "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      - name: Resolve modules
+        working-directory: orcore
+        run: |
+          for i in 1 2 3 4; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt $i), retrying"
+            sleep $((i * 15))
+          done
+          exit 1
+
+      # connectcore/ is a module of its own, so ./... leaves it out.
+      - name: Go vet and tests
+        working-directory: orcore
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+          go vet github.com/openrung/openrung/connectcore
+          go test -count=1 github.com/openrung/openrung/connectcore
+
+      - name: sing-box runs the orcore config
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_OS: linux
+        run: bash tools/check_orcore_singbox.sh
+
+      - name: Build orcore
+        working-directory: orcore
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/orcore-dist"
+          go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o "$GITHUB_WORKSPACE/orcore-dist/orcore" .
+
+      - name: Check and fingerprint the binary
+        working-directory: orcore-dist
+        run: |
+          head -c 4 orcore | grep -q ELF || { echo "orcore is not a Linux executable"; exit 1; }
+          usage=$(./orcore 2>&1 || true)
+          grep -q 'usage: orcore' <<<"$usage" || { echo "orcore does not start"; exit 1; }
+          sha256sum orcore | cut -d' ' -f1 > orcore.sha256
+          echo "$GITHUB_REPOSITORY@$GITHUB_SHA:orcore" > orcore.ref
+          ls -l; cat orcore.sha256 orcore.ref
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-orcore-linux-amd64
+          path: orcore-dist/
+          if-no-files-found: error
+
+  # Lantern core (radiance, GPL-3.0). lancore/ is the Android app's lancore/ (same radiance version), built with
+  # -tags novpn: no TUN, only a local SOCKS5/HTTP listener. libutp is C++, so CGO is needed.
+  # This is the riskiest build: when it fails, the app is still built and released without it.
+  lancore:
+    name: Lantern core (linux-amd64)
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    env:
+      GOTOOLCHAIN: auto
+      TAGS: novpn,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,badlinkname,tfogo_checklinkname0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the desktop project
+        shell: bash
+        run: |
+          mv desktop "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache: false
+
+      - name: Resolve modules
+        working-directory: lancore
+        run: |
+          bash patch-radiance.sh
+          for i in 1 2 3 4; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt $i), retrying"
+            sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Build lancore
+        working-directory: lancore
+        env:
+          CGO_ENABLED: "1"
+          GOOS: linux
+          GOARCH: amd64
+          CC: gcc
+          CXX: g++
+        run: |
+          g++ --version
+          mkdir -p "$GITHUB_WORKSPACE/lancore-dist"
+          go build -trimpath -buildvcs=false -tags "$TAGS" \
+            -ldflags "-s -w -buildid= -checklinkname=0 '-extldflags=-static-libstdc++ -static-libgcc'" \
+            -o "$GITHUB_WORKSPACE/lancore-dist/lancore" .
+
+      - name: Check and fingerprint the binary
+        working-directory: lancore-dist
+        run: |
+          head -c 4 lancore | grep -q ELF || { echo "lancore is not a Linux executable"; exit 1; }
+          needed=$(readelf -d lancore | grep NEEDED || true)
+          echo "$needed"
+          if grep -q 'libstdc' <<<"$needed"; then echo "lancore still needs libstdc++"; exit 1; fi
+          ./lancore version | grep -q '"event":"version"' || { echo "lancore does not start"; exit 1; }
+          sha256sum lancore | cut -d' ' -f1 > lancore.sha256
+          echo "$GITHUB_REPOSITORY@$GITHUB_SHA:lancore" > lancore.ref
+          ls -l; cat lancore.sha256 lancore.ref
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-lancore-linux-amd64
+          path: lancore-dist/
+          if-no-files-found: error
+
+      # After the upload: a failing test marks the step but does not drop the program.
+      - name: Vet and test
+        working-directory: lancore
+        run: |
+          go vet -tags "$TAGS" .
+          go test -count=1 -tags "$TAGS" -ldflags=-checklinkname=0 .
+
+  build:
+    needs: [fxcore, aether, aether250, aether-pt, warpcore, orcore, lancore]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      # The project lives in a subfolder: make it the workspace root for the steps below.
+      - name: Use the desktop project
+        shell: bash
+        run: |
+          mv desktop "$RUNNER_TEMP/project"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/project/." . && rm -rf "$RUNNER_TEMP/project"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # Libraries Qt needs to start (also offscreen, for the tests)
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libdbus-1-3 libfontconfig1 libglib2.0-0
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: Set the update repository
+        shell: bash
+        run: |
+          sed -i "s|^UPDATE_REPO = .*|UPDATE_REPO = \"$GITHUB_REPOSITORY\"|" core.py
+          grep -n '^UPDATE_REPO' core.py
+
+      # Release tag, core.VERSION (used by check_update) and APP_VERSION must agree: tag v8.11 <-> 8.11.
+      - name: Check version consistency
+        run: |
+          python - <<'PY'
+          import os, re, sys
+          v = re.search(r'^VERSION = "([^"]+)"', open("core.py", encoding="utf-8").read(), re.M).group(1)
+          app = os.environ["APP_VERSION"]
+          ref = os.environ.get("GITHUB_REF", "")
+          tag = ref[len("refs/tags/"):] if ref.startswith("refs/tags/") else None
+          bad = []
+          if v != app: bad.append(f"core.VERSION={v} != APP_VERSION={app}")
+          if tag is not None and tag.lstrip("vV") != v: bad.append(f"tag {tag} != core.VERSION {v}")
+          if bad: sys.exit("Version mismatch: " + "; ".join(bad))
+          print("version OK:", v, tag or "(no tag)")
+          PY
+
+      - name: Download fxcore
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-fxcore-linux-amd64
+          path: fxcore-dist
+
+      - name: Download aether
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-aether-linux-amd64
+          path: aether-dist
+
+      - name: Download Aether 2.5.0
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-aether250-linux-amd64
+          path: aether250-dist
+
+      - name: Download warpcore
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-warpcore-linux-amd64
+          path: warpcore-dist
+
+      - name: Download orcore
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-orcore-linux-amd64
+          path: orcore-dist
+
+      - name: Download lancore
+        id: lancore
+        continue-on-error: true
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-lancore-linux-amd64
+          path: lancore-dist
+
+      - name: Warn when Lantern is missing
+        if: steps.lancore.outcome != 'success'
+        shell: bash
+        run: echo "::warning::lancore is missing, this build has no Lantern core. See the lancore job."
+
+      - name: Download Psiphon and Lyrebird
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-aether-pt-linux-amd64
+          path: aether-dist/pt
+
+      - name: Download sing-box and place aether, pt/ and fxcore in core/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python tools/prepare_core.py
+
+      - name: Unit tests (logic)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python tools/check_i18n.py
+          python tools/test_fx_backup_crypto.py
+          python tools/test_fx_backup.py
+          python tools/test_fx_usage.py
+          python tools/test_fx_usage_ui.py
+          python tools/test_fx_accounts.py
+          python tools/test_linux.py
+
+      - name: UI smoke test and screenshots
+        continue-on-error: true
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tools/smoke_test.py
+
+      - name: UI tests (Qt, offscreen)
+        continue-on-error: true
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python tools/test_fx_accounts_ui.py
+          python tools/test_fx_backup_ui.py
+          python tools/test_fx_signin_ui.py
+          python tools/test_fx_summary_ui.py
+          python tools/test_fx_locations_ui.py
+          python tools/test_fx_main_alert.py
+          python tools/test_warp_ui.py
+          python tools/test_openrung.py
+          python tools/test_openrung_ui.py
+          python tools/test_lantern.py
+          python tools/test_lantern_ui.py
+          python tools/test_lantern_switch.py
+          python tools/test_helpers.py
+          python tools/test_v2_links.py
+          python tools/test_v2_store.py
+          python tools/test_v2_run.py
+          python tools/test_v2_ui.py
+          python tools/test_reset.py
+          python tools/test_share.py
+          python tools/test_app_backup.py
+          python tools/test_app_backup_ui.py
+          python tools/test_about.py
+
+      - name: Build folder version
+        run: |
+          pyinstaller --noconfirm --windowed --name 8VPN \
+            --add-data "assets:assets" \
+            --exclude-module tkinter --exclude-module PyQt6.QtNetwork \
+            --exclude-module PyQt6.QtSvg --exclude-module PyQt6.QtQml \
+            main.py
+          # smaller folder: drop Qt files the app never loads
+          rm -rf dist/8VPN/_internal/PyQt6/Qt6/translations dist/8VPN/_internal/PyQt6/Qt6/plugins/tls \
+                 dist/8VPN/_internal/PyQt6/Qt6/plugins/networkinformation || true
+          cp -r core dist/8VPN/core
+          ls -la dist/8VPN
+
+      - name: Smoke start of the cores (must be runnable on this system)
+        run: |
+          ./core/sing-box version
+          ./core/warpcore -h >/dev/null 2>&1
+          usage=$(./core/orcore 2>&1 || true)
+          grep -q 'usage: orcore' <<<"$usage"
+          if [ -f core/lancore ]; then ./core/lancore version; fi
+          ./core/fxcore -h 2>&1 | head -5 || true
+
+      - name: Package (tar.gz + deb)
+        run: bash packaging/linux/package.sh dist/8VPN "$APP_VERSION" out
+
+      - name: Upload tar.gz
+        uses: actions/upload-artifact@v5
+        with:
+          name: linux-8VPN-Linux-tar
+          path: out/8VPN-Linux-x64.tar.gz
+          if-no-files-found: error
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v5
+        with:
+          name: linux-8VPN-Linux-deb
+          path: out/*.deb
+          if-no-files-found: error

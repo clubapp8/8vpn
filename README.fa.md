@@ -8,7 +8,7 @@
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Version](https://img.shields.io/badge/version-8.11-brightgreen)
-![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Android%205%2B%20%7C%20TV%20%7C%20Windows%20%7C%20Linux-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
 </div>
@@ -24,9 +24,71 @@
 
 📢 کانال تلگرام: <https://t.me/Clubapp8>
 
-## آخرین ریلیز
+## دانلود (نسخه‌ی ۸.۱۱)
 
-⬇️ **[دانلود آخرین نسخه](https://github.com/clubapp8/8vpn/releases/latest)**: آخرین ریلیز گیت‌هاب باز می‌شود و فایل‌های APK در بخش *Assets* هستند.
+⬇️ **[دانلود آخرین نسخه](https://github.com/clubapp8/8vpn/releases/latest)**: همه‌ی فایل‌ها در بخش *Assets* ریلیز هستند.
+
+### 📱 گوشی و تبلت — اندروید ۸ و بالاتر
+
+| فایل | برای کدام دستگاه |
+|---|---|
+| `8VPN-arm64-v8a.apk` | ⭐ بیشتر گوشی‌ها و تبلت‌های امروزی (۶۴ بیتی) |
+| `8VPN-armeabi-v7a.apk` | گوشی‌های ۳۲ بیتی |
+| `8VPN-universal.apk` | اگر نوع پردازنده را نمی‌دانید (حجم بیشتر) |
+
+### 📟 گوشی قدیمی — اندروید ۵ تا ۷
+
+| فایل | برای کدام دستگاه |
+|---|---|
+| `8VPN-old-version-armeabi-v7a.apk` | ⭐ بیشتر گوشی‌های قدیمی (۳۲ بیتی) |
+| `8VPN-old-version-arm64-v8a.apk` | گوشی قدیمی ۶۴ بیتی |
+| `8VPN-old-version-universal.apk` | اگر نوع پردازنده را نمی‌دانید |
+
+### 📺 تلویزیون و TV Box اندرویدی — اندروید ۸ و بالاتر
+
+**نسخه‌ی کامل TV** (Aether، Psiphon، Tor، Firefox VPN و Lantern):
+
+| فایل | برای کدام دستگاه |
+|---|---|
+| `8vpn_tv_armeabi-v7a.apk` | بسیاری از تلویزیون‌ها و باکس‌ها (۳۲ بیتی) |
+| `8vpn_tv_arm64-v8a.apk` | تلویزیون و باکس ۶۴ بیتی |
+| `8vpn_tv_universal.apk` | ⭐ اگر مطمئن نیستید |
+
+**نسخه‌ی سبک TV بدون Firefox** (Aether، Psiphon و Tor):
+
+| فایل | برای کدام دستگاه |
+|---|---|
+| `8vpn_tv_no-firefox_armeabi-v7a.apk` | تلویزیون و باکس ۳۲ بیتی |
+| `8vpn_tv_no-firefox_arm64-v8a.apk` | تلویزیون و باکس ۶۴ بیتی |
+| `8vpn_tv_no-firefox_universal.apk` | ⭐ اگر مطمئن نیستید |
+
+### 🪟 ویندوز ۶۴ بیتی
+
+| فایل | برای چه کسی |
+|---|---|
+| `8VPN-Setup.exe` | ⭐ نصب معمولی |
+| `8VPN-Portable.exe` | اجرا بدون نصب، تک‌فایل |
+| `8VPN-Windows-x64.zip` | نسخه‌ی پوشه‌ای |
+
+### 🐧 لینوکس ۶۴ بیتی (x86-64، ‏glibc 2.35 و بالاتر)
+
+| فایل | برای کدام توزیع |
+|---|---|
+| فایل `.deb` | ⭐ دبیان، اوبونتو، مینت |
+| `8VPN-Linux-x64.tar.gz` | سایر توزیع‌ها |
+
+### کدام نسخه برای من مناسب است؟
+
+- گوشی‌ام جدید است ← `8VPN-arm64-v8a.apk`
+- پیام «برنامه نصب نشد» یا «ناسازگار» می‌بینم ← `8VPN-universal.apk`
+- اندرویدم ۵، ۶ یا ۷ است ← نسخه‌های `old-version`
+- تلویزیون یا TV Box دارم ← `8vpn_tv_universal.apk`
+- تلویزیونم ضعیف یا کم‌حافظه است ← `8vpn_tv_no-firefox_universal.apk`
+- کامپیوتر ویندوزی دارم ← `8VPN-Setup.exe`
+- لینوکس دارم ← فایل `.deb` (اوبونتو/دبیان) یا `tar.gz`
+
+> نسخه‌ی اندروید را از **تنظیمات ← درباره‌ی گوشی** ببینید.
+> همه‌ی نسخه‌های اندروید نام بسته‌ی یکسانی دارند؛ روی هر دستگاه فقط یکی از آن‌ها نصب می‌ماند و نصب دیگری جای قبلی را می‌گیرد.
 
 ## امکانات
 

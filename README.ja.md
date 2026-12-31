@@ -8,7 +8,7 @@
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Version](https://img.shields.io/badge/version-8.11-brightgreen)
-![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Android%205%2B%20%7C%20TV%20%7C%20Windows%20%7C%20Linux-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
 </div>
@@ -24,9 +24,28 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
 
 📢 Telegram チャンネル：<https://t.me/Clubapp8>
 
-## 最新リリース
+## ダウンロード (v8.11)
 
-⬇️ **[最新バージョンをダウンロード](https://github.com/clubapp8/8vpn/releases/latest)**：GitHub の最新リリースが開きます。APK ファイルは *Assets* にあります。
+⬇️ **[最新版をダウンロード](https://github.com/clubapp8/8vpn/releases/latest)**
+
+| デバイス | ファイル | 備考 |
+|---|---|---|
+| Phone / tablet, Android 8+ | ⭐ `8VPN-arm64-v8a.apk` | Most modern devices |
+| | `8VPN-armeabi-v7a.apk` | 32-bit devices |
+| | `8VPN-universal.apk` | Unknown processor |
+| Old phone, Android 5–7 | ⭐ `8VPN-old-version-armeabi-v7a.apk` | Most old devices |
+| | `8VPN-old-version-arm64-v8a.apk` | 64-bit |
+| | `8VPN-old-version-universal.apk` | Unknown processor |
+| Android TV / TV box, 8+ (Aether, Psiphon, Tor, Firefox VPN, Lantern) | ⭐ `8vpn_tv_universal.apk` | If unsure |
+| | `8vpn_tv_armeabi-v7a.apk` / `8vpn_tv_arm64-v8a.apk` | 32-bit / 64-bit |
+| Android TV lite, no Firefox (Aether, Psiphon, Tor) | ⭐ `8vpn_tv_no-firefox_universal.apk` | Weak or low-storage TVs |
+| | `8vpn_tv_no-firefox_armeabi-v7a.apk` / `..._arm64-v8a.apk` | 32-bit / 64-bit |
+| Windows 64-bit | ⭐ `8VPN-Setup.exe` | Installer |
+| | `8VPN-Portable.exe` / `8VPN-Windows-x64.zip` | No installation / folder |
+| Linux x86-64 (glibc 2.35+) | ⭐ `.deb` | Debian, Ubuntu, Mint |
+| | `8VPN-Linux-x64.tar.gz` | Other distributions |
+
+Android版はすべて同じパッケージ名のため、1台にインストールできるのは1つだけです。
 
 ## 機能
 

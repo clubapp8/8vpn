@@ -420,6 +420,7 @@ class TunnelService : VpnService() {
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
             if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung && !s.route.usesLantern && !s.route.usesV2ray) add(s.httpPort)
             if (s.helperActive && s.hvMode != "psiphon") add(AETHER_HV_PORT)
+            if (s.wgCarrierActive) add(AETHER_WG_PORT)
             if (s.route == Route.AETHER_FIREFOX || s.route == Route.AETHER_OPENRUNG || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
         val busy = withContext(Dispatchers.IO) { ports.firstOrNull { portOpen(it) } }
@@ -531,7 +532,7 @@ class TunnelService : VpnService() {
                 // The link died after being up. QUIC (h3) is often cut by the network after a few
                 // seconds, so fall back to h2. h2 is never switched to h3.
                 if (s.route.family == Family.AETHER && !s.route.noWarp &&
-                    s.carrier == "h3" &&
+                    !s.wgCarrierActive && s.carrier == "h3" &&
                     (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL)
                 ) {
                     Engine.log("Link dropped. Trying H2 on the next attempt")
@@ -662,8 +663,45 @@ class TunnelService : VpnService() {
             return false
         }
         if (s.route == Route.AETHER_FIREFOX) return startChained(s, port, fresh)
+        if (s.wgCarrierActive) return startWgCarrier(s, port, fresh)
         if (s.helperActive && s.hvMode != "psiphon") return startWithHelper(s, port, fresh)
         return startAether(s, port, fresh)
+    }
+
+    /** MASQUE inside WireGuard: a WireGuard Aether on a loopback port first, then the MASQUE one through it. */
+    private suspend fun startWgCarrier(s: Settings, port: Int, fresh: Boolean): Boolean {
+        withContext(Dispatchers.IO) { Leftovers.kill() }
+        fxFatal = null
+        relocateRequested = false
+        val outer = CoreProcess(this, "wg")
+        core = outer
+        Engine.log("MASQUE inside WireGuard: starting WireGuard first")
+        try {
+            outer.start(ArgBuilder.build(this, s.wgOuter(), fresh))
+        } catch (e: Exception) {
+            Engine.log("Could not start the WireGuard core: ${e.message}")
+            return false
+        }
+        if (!awaitWgCarrier(outer)) return false
+        Engine.log("WireGuard is up, starting MASQUE inside it")
+        return startAether(s.wgInner(), port, fresh, helper = outer, identity = "masque-wg", tag = "masque")
+    }
+
+    /** True once a real request has gone through the outer WireGuard tunnel. */
+    private suspend fun awaitWgCarrier(outer: CoreProcess): Boolean {
+        val start = SystemClock.elapsedRealtime()
+        while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() - start < 300_000L) {
+            if (!outer.alive || relocateRequested) return false
+            // The log line is the normal signal; after 90 s the request alone decides.
+            if (outer.socksReady || SystemClock.elapsedRealtime() - start > 90_000L) {
+                val ok = withContext(Dispatchers.IO) {
+                    Socks.httpGet(AETHER_WG_PORT, "cp.cloudflare.com", "/generate_204", 8_000, proxyHost = "127.0.0.1") != null
+                }
+                if (ok) return true
+            }
+            delay(500)
+        }
+        return false
     }
 
     /** OpenRung, Lantern, Tor or Firefox VPN on their own port first; Aether then makes its handshake through it. */
@@ -692,6 +730,9 @@ class TunnelService : VpnService() {
         }
         if (!up) return false
         val helper = core ?: return false
+        // Aether's handshake is QUIC: it needs UDP through the helper. Log whether that works.
+        val udp = withContext(Dispatchers.IO) { UdpCheck.run(AETHER_HV_PORT) }
+        Engine.log("Helper UDP test: $udp")
         Engine.log("The helper is up, starting Aether with --handshake-via")
         if (!startAether(s, port, fresh, helper)) return false
         if (s.hvStopAfter) stopHelper(helper, port)
@@ -917,15 +958,17 @@ class TunnelService : VpnService() {
     }
 
     /** [helper] = a running core that must stay up: it is stopped together with Aether. */
-    private suspend fun startAether(s: Settings, port: Int, fresh: Boolean, helper: CoreHandle? = null): Boolean {
+    private suspend fun startAether(
+        s: Settings, port: Int, fresh: Boolean, helper: CoreHandle? = null, identity: String = "", tag: String = "",
+    ): Boolean {
         withContext(Dispatchers.IO) {
             if (helper == null) Leftovers.kill()
             cleanPsiphonDirs()
         }
-        val c = CoreProcess(this)
+        val c = CoreProcess(this, tag)
         core = if (helper != null) ChainCore(helper, c) else c
         try {
-            c.start(ArgBuilder.build(this, s, fresh, psiSlot))
+            c.start(ArgBuilder.build(this, s, fresh, psiSlot, identity))
         } catch (e: Exception) {
             Engine.log("Could not start core: ${e.message}")
             return false
@@ -945,6 +988,8 @@ class TunnelService : VpnService() {
         var torLogged = false
         while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
             if (!c.alive) return false
+            // MASQUE inside WireGuard: without the outer tunnel there is nothing to wait for.
+            if (identity.isNotEmpty() && helper?.alive != true) return false
             // A new location restarts the attempt. OpenRung reads its choice after Aether is up, so it need not.
             if (relocateRequested && !SettingsStore.current.route.usesOpenRung) return false
             val waited = SystemClock.elapsedRealtime() - (deadline - limit)
@@ -1208,7 +1253,9 @@ class TunnelService : VpnService() {
      */
     private fun clearAetherSniCache() {
         runCatching {
-            File(filesDir, "aether").listFiles()?.forEach {
+            val dir = File(filesDir, "aether")
+            // "masque-wg" holds the second identity (MASQUE inside WireGuard).
+            listOf(dir, File(dir, "masque-wg")).flatMap { d -> d.listFiles()?.toList().orEmpty() }.forEach {
                 if (it.isFile && (it.name.startsWith("aether-lastconn") || it.name.startsWith("aether-sni"))) it.delete()
             }
         }

@@ -184,11 +184,12 @@ fun SettingsScreen(
                     Field(stringResource(R.string.protocol)) {
                         Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }
                     }
+                    if (s.wgCarrierPossible) WgCarrierSwitch(s, idle)
                     // Handshake helper, locked while connected like on Home.
                     if (s.helperPossible) HelperFields(s, idle, openFxAccount)
                     if (s.helperActive) Text(stringResource(R.string.helper_no_transport), style = MaterialTheme.typography.bodySmall)
                     // The helper always uses HTTP/3, so there is no transport to choose with it.
-                    if (!s.helperActive) Field(stringResource(R.string.transport)) {
+                    if (!s.helperActive && !s.wgCarrierActive) Field(stringResource(R.string.transport)) {
                         Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier) { v -> up { it.copy(carrier = v) } }
                     }
                     if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.GOOL || s.protocol == Protocol.MIM) {

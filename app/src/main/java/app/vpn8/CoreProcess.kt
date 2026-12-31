@@ -6,7 +6,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Runs the Aether binary (shipped as libaether.so) as a child process. */
-class CoreProcess(private val ctx: Context) : CoreHandle {
+/** [tag] marks the log lines when two Aether processes run at once. */
+class CoreProcess(private val ctx: Context, private val tag: String = "") : CoreHandle {
     private var proc: Process? = null
 
     override val alive: Boolean get() = proc?.isAlive == true
@@ -36,7 +37,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
             put("AETHER_TOR_PT", "obfs4=$nl/liblyrebird.so;webtunnel=$nl/liblyrebird.so")
         }
         Engine.log("core: ${bin.name} (Aether 2.5.0)")
-        Engine.log("exec: aether ${args.joinToString(" ")}")
+        Engine.log((if (tag.isEmpty()) "" else "[$tag] ") + "exec: aether ${args.joinToString(" ")}")
         val p = pb.start()
         proc = p
         thread(isDaemon = true, name = "aether-log") {
@@ -45,7 +46,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
                     if (it.contains("psiphon is ready")) psiphonReady = true
                     if (it.contains("socks5 server listening") || it.contains("tunnel validated")) socksReady = true
                     if (it.contains("tryDatastoreOpenDB") || it.contains("openDataStore")) datastoreFailed = true
-                    Engine.log(it)
+                    Engine.log(if (tag.isEmpty()) it else "[$tag] $it")
                 }
             } catch (_: Exception) { }
             val code = try { if (p.waitFor(3, TimeUnit.SECONDS)) p.exitValue() else null } catch (_: Exception) { null }
@@ -56,7 +57,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
                 143 -> " = stopped (SIGTERM)"
                 else -> ""
             }
-            Engine.log("core exited (code ${code ?: "unknown"})$why")
+            Engine.log((if (tag.isEmpty()) "" else "[$tag] ") + "core exited (code ${code ?: "unknown"})$why")
         }
     }
 

@@ -16,7 +16,7 @@ object ArgBuilder {
 
     private fun csv(v: String) = v.split(',', '\n', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
 
-    fun build(ctx: Context, settings: Settings, fresh: Boolean, psiSlot: Int = 0): List<String> {
+    fun build(ctx: Context, settings: Settings, fresh: Boolean, psiSlot: Int = 0, identity: String = ""): List<String> {
         // The handshake helper needs HTTP/3 and IPv4 gateways.
         val s = if (settings.helperActive) settings.copy(carrier = "h3", ipVersion = "4") else settings
         val dir = File(ctx.filesDir, "aether")
@@ -24,7 +24,9 @@ object ArgBuilder {
         val a = ArrayList<String>()
         val r = s.route
 
-        a += listOf("--config", File(dir, "aether.toml").path)
+        // A second Aether process keeps its identity and its saved gateway in its own folder.
+        val cfgDir = if (identity.isEmpty()) dir else File(dir, identity).apply { mkdirs() }
+        a += listOf("--config", File(cfgDir, "aether.toml").path)
         a += listOf("--bind", "${s.socksBind()}:${s.socksPort}")
         if (s.httpActive && !s.route.usesFirefox) a += listOf("--http-proxy", "${s.httpBind()}:${s.httpPort}")
 
@@ -139,7 +141,7 @@ object ArgBuilder {
             }
         }
         if (s.helperActive) {
-            if (proxyHelper) a += listOf("--handshake-via", "socks5://127.0.0.1:$AETHER_HV_PORT")
+            if (proxyHelper) a += listOf(if (s.protocol == Protocol.WIREGUARD) "--wg-handshake-via" else "--handshake-via", "socks5://127.0.0.1:$AETHER_HV_PORT")
             else {
                 a += listOf("--handshake-via", s.hvRegion.uppercase())
                 a += listOf("--psiphon-bin", "$nl/libpsiphon.so")

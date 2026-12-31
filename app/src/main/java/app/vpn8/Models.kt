@@ -118,6 +118,7 @@ data class Settings(
     val hvMode: String = "off",
     val hvRegion: String = "DE",       // Psiphon country of the helper
     val hvStopAfter: Boolean = false,  // stop a proxy helper once Aether is connected (not Psiphon, which Aether runs itself)
+    val masqueOverWg: Boolean = false, // MASQUE (HTTP/2) inside a WireGuard tunnel: two Aether processes
 )
 
 // Section resets (Settings screen): each one puts back only what its own section shows.
@@ -132,6 +133,7 @@ fun Settings.resetCore(): Settings {
         pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
         endpoint = d.endpoint, endpoint2 = d.endpoint2, upstream = d.upstream,
         hvMode = d.hvMode, hvRegion = d.hvRegion, hvStopAfter = d.hvStopAfter,
+        masqueOverWg = d.masqueOverWg,
     )
 }
 
@@ -164,6 +166,9 @@ const val AETHER_FX_PORT = 1823
 /** SOCKS port of OpenRung, Lantern, Tor or Firefox VPN while it helps with the handshake of Aether 2. Loopback only. */
 const val AETHER_HV_PORT = 1824
 
+/** SOCKS port of the outer WireGuard Aether while MASQUE runs inside it. Loopback only. */
+const val AETHER_WG_PORT = 1826
+
 /** What the Firefox core's -country flag gets: "" = recommended, "fastest", or a country code. */
 fun Settings.fxCountryArg(): String = when (fxMode) {
     "fast" -> "fastest"
@@ -172,10 +177,32 @@ fun Settings.fxCountryArg(): String = when (fxMode) {
 }
 
 
+/** MASQUE inside WireGuard: the plain Aether route with MASQUE only. */
+val Settings.wgCarrierPossible: Boolean get() = route == Route.AETHER && protocol == Protocol.MASQUE
+val Settings.wgCarrierActive: Boolean get() = wgCarrierPossible && masqueOverWg
+
+/**
+ * The outer process: WireGuard on a loopback SOCKS port. Custom gateway, extra arguments and routing
+ * rules belong to the MASQUE process, so they are cleared here; the user's --upstream stays here.
+ */
+fun Settings.wgOuter(): Settings = copy(
+    protocol = Protocol.WIREGUARD, socksPort = AETHER_WG_PORT, socksShare = false,
+    httpEnabled = false, httpShare = false, hvMode = "off", masqueOverWg = false,
+    endpoint = "", endpoint2 = "", extraArgs = "", routeBlock = "", routeDirect = "",
+)
+
+/** The inner process: MASQUE over HTTP/2 (TCP) through the outer one. */
+fun Settings.wgInner(): Settings = copy(
+    carrier = "h2", upstream = "socks5://127.0.0.1:$AETHER_WG_PORT",
+    hvMode = "off", masqueOverWg = false,
+)
+
 /** --handshake-via needs an HTTP/3 hop: MASQUE, Gool or MASQUE-in-MASQUE. */
 val Settings.helperPossible: Boolean
-    get() = route == Route.AETHER &&
-        (protocol == Protocol.MASQUE || protocol == Protocol.GOOL || protocol == Protocol.MIM)
+    get() = route == Route.AETHER && !wgCarrierActive &&
+        (protocol == Protocol.MASQUE || protocol == Protocol.GOOL || protocol == Protocol.MIM ||
+            // WireGuard: proxy helpers only (--wg-handshake-via takes no Psiphon country).
+            (protocol == Protocol.WIREGUARD && hvMode != "psiphon"))
 val Settings.helperActive: Boolean get() = helperPossible && hvMode != "off"
 
 /** Exit-country filter helpers (Aether --exit-loc): "!IR,RU" blocks those countries, "DE,NL" allows only those. */
@@ -236,7 +263,7 @@ object Endpoints {
 fun Settings.activeLabel(
     warpEngine: String = WarpStore.engine.value,
 ): String = when (route) {
-    Route.AETHER -> protocol.label
+    Route.AETHER -> if (wgCarrierActive) "${protocol.label} inside WireGuard" else protocol.label
     Route.AETHER_PSIPHON -> "${protocol.label} → Psiphon"
     Route.AETHER_TOR -> "${protocol.label} → Tor"
     Route.PSIPHON_ONLY -> "Psiphon only"
@@ -430,10 +457,10 @@ object SettingsStore {
     }
 
     private fun sanitize(s: Settings): Settings {
-        val socks = if (s.socksPort in 1024..65535 && s.socksPort != TOR_PORT && s.socksPort != PSIPHON_PORT && s.socksPort != AETHER_FX_PORT && s.socksPort != AETHER_HV_PORT) s.socksPort else 1819
-        var http = if (s.httpPort in 1024..65535 && s.httpPort != TOR_PORT && s.httpPort != PSIPHON_PORT) s.httpPort else 1822
+        val socks = if (s.socksPort in 1024..65535 && s.socksPort != TOR_PORT && s.socksPort != PSIPHON_PORT && s.socksPort != AETHER_FX_PORT && s.socksPort != AETHER_HV_PORT && s.socksPort != AETHER_WG_PORT) s.socksPort else 1819
+        var http = if (s.httpPort in 1024..65535 && s.httpPort != TOR_PORT && s.httpPort != PSIPHON_PORT && s.httpPort != AETHER_WG_PORT) s.httpPort else 1822
         if (http == socks) http = if (socks == 1822) 1824 else 1822
-        var all = if (s.shareAllPort in 1024..65535 && s.shareAllPort != TOR_PORT && s.shareAllPort != PSIPHON_PORT) s.shareAllPort else 1830
+        var all = if (s.shareAllPort in 1024..65535 && s.shareAllPort != TOR_PORT && s.shareAllPort != PSIPHON_PORT && s.shareAllPort != AETHER_WG_PORT) s.shareAllPort else 1830
         if (all == socks || all == http) all = listOf(1830, 1831, 1832, 1833).first { it != socks && it != http }
         return s.copy(socksPort = socks, httpPort = http, shareAllPort = all)
     }
@@ -499,6 +526,7 @@ object SettingsStore {
             hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern", "tor", "firefox", "v2ray") } ?: d.hvMode,
             hvRegion = str("hvRegion", d.hvRegion).takeIf { it.length == 2 } ?: d.hvRegion,
             hvStopAfter = prefs.getBoolean("hvStopAfter", d.hvStopAfter),
+            masqueOverWg = prefs.getBoolean("masqueOverWg", d.masqueOverWg),
             fxAlertPercent = prefs.getInt("fxAlertPercent", d.fxAlertPercent).coerceIn(0, 100),
         )
     }
@@ -533,6 +561,7 @@ object SettingsStore {
             .putInt("fxAlertPercent", s.fxAlertPercent)
             .putString("hvMode", s.hvMode).putString("hvRegion", s.hvRegion)
             .putBoolean("hvStopAfter", s.hvStopAfter)
+            .putBoolean("masqueOverWg", s.masqueOverWg)
             .apply()
     }
 }

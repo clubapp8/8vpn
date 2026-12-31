@@ -203,8 +203,11 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             // "One address for everything" on / off; applied to a running connection without dropping it.
             IconBtn(Ico.BROADCAST, {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                up { it.copy(shareAll = !it.shareAll) }
+                val on = !s.shareAll
+                up { it.copy(shareAll = on) }
                 if (!idle) TunnelService.applyShare(ctx)
+                val msg = if (!on) R.string.share_toast_off else if (idle) R.string.share_toast_on_idle else R.string.share_toast_on
+                android.widget.Toast.makeText(ctx, ctx.getString(msg), android.widget.Toast.LENGTH_SHORT).show()
             }, active = s.shareAll)
             Spacer(Modifier.width(8.dp))
             IconBtn(Ico.LOGS, openLogs)
@@ -516,6 +519,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             }
             // Something that helps with the handshake.
             if (s.helperPossible) HelperFields(s, enabled, openFxAccount)
+            if (s.helperActive) Text(stringResource(R.string.helper_no_transport), style = MaterialTheme.typography.bodySmall)
             if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
@@ -588,6 +592,8 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             SettingsJump.section = id
             openSettings()
         }
+        // Lantern account reset, right under "All Lantern settings"; it asks before doing anything.
+        if (fam == Family.LANTERN) LanternRecreateButton(enabled, LanternProfile.MAIN)
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }
 }

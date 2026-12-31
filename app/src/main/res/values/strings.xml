@@ -567,4 +567,8 @@
     <string name="app_backup_cfg_done">Settings restored</string>
     <string name="app_backup_cfg_failed">Settings could not be restored</string>
     <string name="app_backup_connected">Disconnect first to restore settings</string>
+    <string name="helper_no_transport">The handshake helper always uses HTTP/3. Turn it off to choose HTTP/2.</string>
+    <string name="share_toast_on">Sharing turned on</string>
+    <string name="share_toast_on_idle">Sharing turned on. It starts when you connect</string>
+    <string name="share_toast_off">Sharing turned off</string>
 </resources>

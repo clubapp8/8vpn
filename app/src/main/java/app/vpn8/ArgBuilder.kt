@@ -49,12 +49,12 @@ object ArgBuilder {
                 Protocol.MIM -> a += listOf("--protocol", "mim")
             }
             if (r.reverse) a += "--h2"
-            else if (proto == Protocol.MASQUE || proto == Protocol.MIM || proto == Protocol.GOOL) a += if (s.carrier == "h2") "--h2" else "--h3"
+            else if (proto == Protocol.MASQUE || proto == Protocol.MIM || proto == Protocol.GOOL) a += if (s.carrier == "h2" && !s.helperActive) "--h2" else "--h3"
 
             // Custom gateway: naming a peer makes the core skip scanning. Invalid text is ignored.
             val ep = Endpoints.clean(s.endpoint)
             val ep2 = Endpoints.clean(s.endpoint2)
-            val h2 = r.reverse || s.carrier == "h2"
+            val h2 = r.reverse || (s.carrier == "h2" && !s.helperActive)
             when (proto) {
                 Protocol.MASQUE -> if (ep != null) {
                     a += listOf("--peer", ep)

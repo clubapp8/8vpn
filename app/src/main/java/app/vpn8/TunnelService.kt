@@ -687,8 +687,8 @@ class TunnelService : VpnService() {
             runLantern(AETHER_HV_PORT, LanternCore.savedServer(this, hs), switchWhenUsedUp = false, profile = hs)
         } else {
             if (!OpenRungCore(this).available) { fxFatal = getString(R.string.openrung_err_missing); return false }
-            val choice = withContext(Dispatchers.IO) { OpenRungRelays.resolve(this@TunnelService) }
-            runOpenRung(OpenRungCore(this), AETHER_HV_PORT, choice, null)
+            // Same start as the OpenRung route: a chosen relay that is down falls back to its country.
+            startOpenRung(AETHER_HV_PORT)
         }
         if (!up) return false
         val helper = core ?: return false

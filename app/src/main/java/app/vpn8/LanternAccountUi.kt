@@ -88,7 +88,6 @@ fun LanternAccountPanel(idle: Boolean, profile: LanternProfile) {
 /**
  * Makes a new anonymous Lantern account, for Settings, to repair a broken one. Not shown while signed in:
  * that account has to be signed out first, so that its device is not left linked. [idle] = disconnected.
- * Disabled while the data is used up: this is not a way around the allowance.
  */
 @Composable
 fun LanternRecreateButton(idle: Boolean, profile: LanternProfile) {
@@ -96,11 +95,8 @@ fun LanternRecreateButton(idle: Boolean, profile: LanternProfile) {
     val st by profile.account.collectAsStateWithLifecycle()
     var ask by remember { mutableStateOf(false) }
     val available = remember { File(ctx.applicationInfo.nativeLibraryDir, "liblantern.so").exists() }
-    val quota by profile.allowance.collectAsStateWithLifecycle()
-    val usedUp = quota?.usedUp == true
-    val enabled = idle && available && !st.busy && !usedUp
+    val enabled = idle && available && !st.busy
 
-    LaunchedEffect(Unit) { LanternCore.loadQuota(ctx, profile) }
     LaunchedEffect(Unit) { LanternAccount.load(ctx, profile) }
     if (st.user.email != null) return
 

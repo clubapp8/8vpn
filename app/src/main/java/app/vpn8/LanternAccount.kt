@@ -58,7 +58,7 @@ object LanternAccount {
     fun recreate(context: Context, profile: LanternProfile) {
         val ctx = context.applicationContext
         val state = profile.account
-        if (state.value.busy || savedUser(ctx, profile).email != null || LanternCore.savedQuota(ctx, profile)?.usedUp == true) return
+        if (state.value.busy || savedUser(ctx, profile).email != null) return
         state.value = LanternAccountState(savedUser(ctx, profile), busy = true)
         thread(isDaemon = true, name = "lantern-recreate") {
             val ok = runCatching { File(ctx.filesDir, profile.store).deleteRecursively() }.getOrDefault(false)

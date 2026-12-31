@@ -559,4 +559,8 @@
     <string name="app_backup_cfg_done">تنظیمات بازیابی شد</string>
     <string name="app_backup_cfg_failed">بازیابی تنظیمات ناموفق بود</string>
     <string name="app_backup_connected">برای بازیابی تنظیمات اول اتصال را قطع کنید</string>
+    <string name="helper_no_transport">تا وقتی کمک‌کنندهٔ هندشیک روشن است، همیشه HTTP/3 استفاده می‌شود. برای انتخاب HTTP/2 آن را خاموش کنید.</string>
+    <string name="share_toast_on">اشتراک‌گذاری روشن شد</string>
+    <string name="share_toast_on_idle">اشتراک‌گذاری روشن شد. بعد از اتصال فعال می‌شود</string>
+    <string name="share_toast_off">اشتراک‌گذاری خاموش شد</string>
 </resources>

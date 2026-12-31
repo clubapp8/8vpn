@@ -93,8 +93,8 @@ private enum class HomeTab(val family: Family) {
     FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP), V2RAY(Family.V2RAY)
 }
 
-/** The version written under the Aether tab. */
-private val tabVersions = mapOf(HomeTab.AETHER to "v2.5.0")
+/** The version written under the Aether tab: the core that is picked. */
+private fun tabVersions(s: Settings) = mapOf(HomeTab.AETHER to "v${s.aetherVer}")
 
 private fun homeTab(family: Family): HomeTab = HomeTab.values().first { it.family == family }
 
@@ -406,7 +406,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                             HomeTab.TOR to stringResource(R.string.core_tor),
                             HomeTab.WARP to stringResource(R.string.core_warp)
                         ),
-                        selectedTab, idle, stillEnabled, tabVersions, pickTab
+                        selectedTab, idle, stillEnabled, tabVersions(s), pickTab
                     )
                     Segmented(
                         listOf(
@@ -415,7 +415,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                             HomeTab.LANTERN to stringResource(R.string.core_lantern),
                             HomeTab.V2RAY to stringResource(R.string.core_v2ray)
                         ),
-                        selectedTab, idle, stillEnabled, tabVersions, pickTab
+                        selectedTab, idle, stillEnabled, tabVersions(s), pickTab
                     )
                 }
                 // Collected here so the summary follows a change of the WARP choices at once.
@@ -435,7 +435,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 }
                 if (!idle) Hint(stringResource(R.string.locked_hint))
                 if (s.route.family == Family.AETHER) {
-                    Hint(stringResource(R.string.aether_version_line, stringResource(R.string.aether_v250)))
+                    Hint(stringResource(R.string.aether_version_line, "Aether ${s.aetherVer}"))
                 }
                 // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. Same for Aether → OpenRung (the exit is the relay).
                 if (s.route.family == Family.AETHER && s.route != Route.AETHER && !s.route.usesOpenRung) ExitFilterQuick(s, idle)

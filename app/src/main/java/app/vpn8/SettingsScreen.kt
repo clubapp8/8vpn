@@ -181,6 +181,12 @@ fun SettingsScreen(
                     stringResource(R.string.sec_core), open == "core", { toggle("core") },
                     subtitle = s.activeLabel(warpEngine)
                 ) {
+                    // Aether core version, the same choice as on Home; locked while connected.
+                    Field(stringResource(R.string.core_version)) {
+                        Chips(listOf(AETHER_250 to "Aether $AETHER_250", AETHER_288 to "Aether $AETHER_288"), s.aetherVer, idle) { v -> up { it.copy(aetherVer = v) } }
+                        if (!idle) Hint(stringResource(R.string.locked_hint))
+                    }
+                    if (s.aetherVer == AETHER_288) Hint(stringResource(R.string.aether288_hint))
                     Field(stringResource(R.string.protocol)) {
                         Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }
                     }

@@ -571,6 +571,4 @@
     <string name="share_toast_on">Sharing turned on</string>
     <string name="share_toast_on_idle">Sharing turned on. It starts when you connect</string>
     <string name="share_toast_off">Sharing turned off</string>
-    <string name="wg_carrier">MASQUE inside WireGuard</string>
-    <string name="wg_carrier_hint">Connects WireGuard first, then runs MASQUE (HTTP/2) through it. The handshake helper and the transport choice are not used. Experimental.</string>
 </resources>

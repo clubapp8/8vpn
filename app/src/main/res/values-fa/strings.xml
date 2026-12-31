@@ -563,6 +563,4 @@
     <string name="share_toast_on">اشتراک‌گذاری روشن شد</string>
     <string name="share_toast_on_idle">اشتراک‌گذاری روشن شد. بعد از اتصال فعال می‌شود</string>
     <string name="share_toast_off">اشتراک‌گذاری خاموش شد</string>
-    <string name="wg_carrier">MASQUE داخل WireGuard</string>
-    <string name="wg_carrier_hint">اول WireGuard وصل می‌شود، بعد MASQUE (HTTP/2) از داخل آن اجرا می‌شود. کمک‌کنندهٔ اتصال و انتخاب نوع انتقال استفاده نمی‌شوند. آزمایشی است.</string>
 </resources>

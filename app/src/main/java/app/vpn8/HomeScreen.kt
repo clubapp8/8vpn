@@ -517,12 +517,10 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             Field(stringResource(R.string.protocol)) {
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
-            // MASQUE inside WireGuard: it replaces the helper and the transport choice.
-            if (s.wgCarrierPossible) WgCarrierSwitch(s, enabled)
             // Something that helps with the handshake.
             if (s.helperPossible) HelperFields(s, enabled, openFxAccount)
             if (s.helperActive) Text(stringResource(R.string.helper_no_transport), style = MaterialTheme.typography.bodySmall)
-            if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive && !s.wgCarrierActive) {
+            if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
                 }
@@ -614,15 +612,6 @@ internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: (
         Text(text, style = MaterialTheme.typography.bodyMedium)
         Icon8(Ico.CHEVRON, c.onSurfaceVariant, 18.dp, Modifier.rotate(-90f))
     }
-}
-
-/** MASQUE inside WireGuard on or off (Home panel and Settings). Locked while connected. */
-@Composable
-internal fun WgCarrierSwitch(s: Settings, enabled: Boolean) {
-    SwitchRow(stringResource(R.string.wg_carrier), s.masqueOverWg) { v ->
-        if (enabled) up { it.copy(masqueOverWg = v) }
-    }
-    Hint(stringResource(R.string.wg_carrier_hint))
 }
 
 /** --handshake-via of Aether: which helper, and where it is (Home panel and Settings). */

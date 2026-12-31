@@ -571,4 +571,5 @@
     <string name="share_toast_on">Sharing turned on</string>
     <string name="share_toast_on_idle">Sharing turned on. It starts when you connect</string>
     <string name="share_toast_off">Sharing turned off</string>
+    <string name="aether288_hint">Aether 2.8.8 does not support the handshake helper. It uses its own account, so the first connection may take longer.</string>
 </resources>

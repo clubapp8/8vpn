@@ -118,6 +118,7 @@ data class Settings(
     val hvMode: String = "off",
     val hvRegion: String = "DE",       // Psiphon country of the helper
     val hvStopAfter: Boolean = false,  // stop a proxy helper once Aether is connected (not Psiphon, which Aether runs itself)
+    val aetherVer: String = AETHER_250, // which Aether core runs: AETHER_250 (default) or AETHER_288
 )
 
 // Section resets (Settings screen): each one puts back only what its own section shows.
@@ -132,6 +133,7 @@ fun Settings.resetCore(): Settings {
         pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
         endpoint = d.endpoint, endpoint2 = d.endpoint2, upstream = d.upstream,
         hvMode = d.hvMode, hvRegion = d.hvRegion, hvStopAfter = d.hvStopAfter,
+        aetherVer = d.aetherVer,
     )
 }
 
@@ -164,6 +166,9 @@ const val AETHER_FX_PORT = 1823
 /** SOCKS port of OpenRung, Lantern, Tor or Firefox VPN while it helps with the handshake of Aether 2. Loopback only. */
 const val AETHER_HV_PORT = 1824
 
+const val AETHER_250 = "2.5.0"
+const val AETHER_288 = "2.8.8"
+
 /** What the Firefox core's -country flag gets: "" = recommended, "fastest", or a country code. */
 fun Settings.fxCountryArg(): String = when (fxMode) {
     "fast" -> "fastest"
@@ -174,7 +179,7 @@ fun Settings.fxCountryArg(): String = when (fxMode) {
 
 /** --handshake-via needs an HTTP/3 hop: MASQUE, Gool or MASQUE-in-MASQUE. */
 val Settings.helperPossible: Boolean
-    get() = route == Route.AETHER &&
+    get() = route == Route.AETHER && aetherVer == AETHER_250 && // 2.8.8 has no --handshake-via
         (protocol == Protocol.MASQUE || protocol == Protocol.GOOL || protocol == Protocol.MIM)
 val Settings.helperActive: Boolean get() = helperPossible && hvMode != "off"
 
@@ -495,6 +500,7 @@ object SettingsStore {
             exitLoc = str("exitLoc", d.exitLoc),
             sniMode = str("sniMode", d.sniMode).takeIf { it == "auto" || it == "base" || it == "custom" } ?: d.sniMode,
             sniList = str("sniList", d.sniList),
+            aetherVer = str("aetherVer", d.aetherVer).takeIf { it == AETHER_250 || it == AETHER_288 } ?: d.aetherVer,
             fxIpVersion = str("fxIpVersion", d.fxIpVersion).takeIf { it in setOf("auto", "ipv4", "ipv6") } ?: d.fxIpVersion,
             hvMode = str("hvMode", d.hvMode).takeIf { it in setOf("off", "psiphon", "openrung", "lantern", "tor", "firefox", "v2ray") } ?: d.hvMode,
             hvRegion = str("hvRegion", d.hvRegion).takeIf { it.length == 2 } ?: d.hvRegion,
@@ -530,6 +536,7 @@ object SettingsStore {
             .putString("fxTransport", s.fxTransport).putString("fxIpVersion", s.fxIpVersion).putBoolean("fxFallback", s.fxFallback).putInt("fxPingFails", s.fxPingFails)
             .putString("exitLoc", s.exitLoc)
             .putString("sniMode", s.sniMode).putString("sniList", s.sniList)
+            .putString("aetherVer", s.aetherVer)
             .putInt("fxAlertPercent", s.fxAlertPercent)
             .putString("hvMode", s.hvMode).putString("hvRegion", s.hvRegion)
             .putBoolean("hvStopAfter", s.hvStopAfter)

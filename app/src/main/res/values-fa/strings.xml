@@ -563,4 +563,5 @@
     <string name="share_toast_on">اشتراک‌گذاری روشن شد</string>
     <string name="share_toast_on_idle">اشتراک‌گذاری روشن شد. بعد از اتصال فعال می‌شود</string>
     <string name="share_toast_off">اشتراک‌گذاری خاموش شد</string>
+    <string name="aether288_hint">اتر ۲.۸.۸ کمک‌کننده‌ی اتصال ندارد. حساب جداگانه‌ای می‌سازد و ممکن است اولین اتصال بیشتر طول بکشد.</string>
 </resources>

@@ -492,6 +492,11 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
     var regionDialog by remember { mutableStateOf(false) }
     when (fam) {
         Family.AETHER -> {
+            // Core version, above SNI custom. Each version keeps its own account and caches.
+            Field(stringResource(R.string.core_version)) {
+                Chips(listOf(AETHER_250 to "Aether $AETHER_250", AETHER_288 to "Aether $AETHER_288"), s.aetherVer, enabled) { v -> up { it.copy(aetherVer = v) } }
+            }
+            if (s.aetherVer == AETHER_288) Hint(stringResource(R.string.aether288_hint))
             // SNI custom, above Route: on = the MASQUE handshake uses the names below (default chatgpt.com).
             // Gool is included: its outer hop is MASQUE.
             if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.GOOL || s.protocol == Protocol.MIM) SniCustomQuick(s, enabled)

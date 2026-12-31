@@ -467,6 +467,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     File(ctx.filesDir, "aether").deleteRecursively()
+                    File(ctx.filesDir, "aether288").deleteRecursively()
                     ctx.cacheDir.deleteRecursively()
                     confirmClear = false
                     Toast.makeText(ctx, R.string.cleared, Toast.LENGTH_SHORT).show()

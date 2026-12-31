@@ -925,7 +925,7 @@ class TunnelService : VpnService() {
         val c = CoreProcess(this)
         core = if (helper != null) ChainCore(helper, c) else c
         try {
-            c.start(ArgBuilder.build(this, s, fresh, psiSlot))
+            c.start(ArgBuilder.build(this, s, fresh, psiSlot), s.aetherVer)
         } catch (e: Exception) {
             Engine.log("Could not start core: ${e.message}")
             return false
@@ -1042,7 +1042,7 @@ class TunnelService : VpnService() {
     /** Deletes Psiphon data folders from earlier slots (a failed one may be broken or locked). */
     private fun cleanPsiphonDirs() {
         val keep = if (psiSlot == 0) "psiphon" else "psiphon-$psiSlot"
-        File(filesDir, "aether").listFiles()?.forEach {
+        listOf(AETHER_250, AETHER_288).flatMap { File(filesDir, ArgBuilder.coreDirName(it)).listFiles()?.toList().orEmpty() }.forEach {
             if (it.isDirectory && (it.name == "psiphon" || it.name.startsWith("psiphon-")) && it.name != keep) {
                 it.deleteRecursively()
             }
@@ -1208,7 +1208,7 @@ class TunnelService : VpnService() {
      */
     private fun clearAetherSniCache() {
         runCatching {
-            File(filesDir, "aether").listFiles()?.forEach {
+            for (ver in listOf(AETHER_250, AETHER_288)) File(filesDir, ArgBuilder.coreDirName(ver)).listFiles()?.forEach {
                 if (it.isFile && (it.name.startsWith("aether-lastconn") || it.name.startsWith("aether-sni"))) it.delete()
             }
         }

@@ -14,12 +14,15 @@ object ArgBuilder {
         else -> s.socksPort
     }
 
+    /** Each core version has its own folder, so one never reads files the other wrote. */
+    fun coreDirName(ver: String) = if (ver == AETHER_288) "aether288" else "aether"
+
     private fun csv(v: String) = v.split(',', '\n', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
 
     fun build(ctx: Context, settings: Settings, fresh: Boolean, psiSlot: Int = 0): List<String> {
         // The handshake helper needs HTTP/3 and IPv4 gateways.
         val s = if (settings.helperActive) settings.copy(carrier = "h3", ipVersion = "4") else settings
-        val dir = File(ctx.filesDir, "aether")
+        val dir = File(ctx.filesDir, coreDirName(s.aetherVer))
         val nl = ctx.applicationInfo.nativeLibraryDir
         val a = ArrayList<String>()
         val r = s.route

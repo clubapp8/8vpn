@@ -622,11 +622,7 @@ internal fun HelperFields(s: Settings, enabled: Boolean, openFxAccount: () -> Un
         Chips(
             listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern", "tor" to "Tor", "firefox" to "Firefox", "v2ray" to "V2Ray"),
             s.hvMode, enabled
-        ) { v ->
-            up { it.copy(hvMode = v) }
-            // Tapping V2Ray opens its proxy page at once.
-            if (v == "v2ray") v2Page = true
-        }
+        ) { v -> up { it.copy(hvMode = v) } }
     }
     if (v2Page) V2rayPage { v2Page = false }
     if (s.hvMode != "off") {

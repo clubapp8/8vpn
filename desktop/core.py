@@ -115,7 +115,7 @@ DEFAULTS = {
     "language": "fa",
     "theme": "dark",
     "mode": "vpn",               # vpn | proxy
-    "aether_ver": "2.5.0",       # 2.5.0 | 2.8.8 (installs from before this setting keep 2.8.8)
+    "aether_ver": "2.5.0",       # 2.5.0 | 2.8.8
     "hv_mode": "off",            # --handshake-via (2.5.0, plain Aether route): one of HELPER_MODES
     "hv_stop_after": False,      # stop a proxy helper once Aether is connected (not Psiphon, which Aether runs)
     "hv_region": "DE",           # Psiphon country of the handshake helper
@@ -188,7 +188,7 @@ DEFAULTS = {
     "schema": 0,
 }
 DEFAULTS.update(engine_warp.DEFAULTS)   # warp_*: the WARP tab
-SCHEMA = 8
+SCHEMA = 9
 
 PROTOCOLS = [
     ("wg", "WireGuard"),
@@ -422,7 +422,8 @@ class Settings:
           6: Firefox VPN settings (fx_*) appear; nothing is reset, missing keys already hold their defaults
           7: the MASQUE server name (SNI) goes to auto on every install and update, whatever it was before
              (custom or base); the custom list text is kept
-          8: aether_ver appears; installs that already have a settings file stay on 2.8.8 (see __init__)"""
+          8: aether_ver appears; installs that already have a settings file stay on 2.8.8 (see __init__)
+          9: every existing install moves to Aether 2.5.0 once, as on Android; 2.8.8 can be chosen again"""
         d = self.d
         old = d.get("schema", 0)
         if old < SCHEMA:
@@ -434,6 +435,8 @@ class Settings:
                 d["tun_stack"] = DEFAULTS["tun_stack"]
             if old < 7:
                 d["sni_mode"] = DEFAULTS["sni_mode"]
+            if old < 9:
+                d["aether_ver"] = DEFAULTS["aether_ver"]
             d["schema"] = SCHEMA
             self.save()
 

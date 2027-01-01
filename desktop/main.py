@@ -712,6 +712,13 @@ class HomePage(QWidget):
         self.drop.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(self.sub)
         v.addWidget(self.drop)
+        self.loc_box = QWidget()   # location of the selected core, under the connect button (as on Android)
+        self.loc_l = QVBoxLayout(self.loc_box)
+        self.loc_l.setContentsMargins(0, 0, 0, 0)
+        self.loc_l.setSpacing(8)
+        v.addWidget(self.loc_box)
+        self.lantern_bar = ui_lantern.UsageBar()
+        v.addWidget(self.lantern_bar)
         v.addSpacing(6)
 
         # stats: icon, value, label (same order as the Android card)
@@ -772,8 +779,6 @@ class HomePage(QWidget):
             sv.addWidget(w)
         self.fx_chip = FxSummaryChip()      # email + data left of the active Firefox account (hidden on other routes)
         v.addWidget(self.fx_chip)
-        self.lantern_bar = ui_lantern.UsageBar()
-        v.addWidget(self.lantern_bar)
         self.warp_card, self.warp_card_l = card((16, 16, 16, 16), 12)   # WARP (Go core) without a device
         self.warp_card.hide()
         v.addWidget(self.warp_card)
@@ -840,6 +845,7 @@ class HomePage(QWidget):
             lab.setText(L(key))
         fam = core.route_of(S).family
         self.seg_fam.set_items(fam, self.idle, core.cfg().aether_ver)
+        self.build_location()
         self.build_panel()
         self.build_warp_card()
         self.update_all()
@@ -960,6 +966,36 @@ class HomePage(QWidget):
         if show:
             ui_warp.register_card(self.warp_card_l.addWidget, self.win.warp_reg)
         self.warp_card.setVisible(show)
+
+    # ---- location buttons
+    def build_location(self):
+        """HomeScreen.kt: the location button(s) of the selected route. Psiphon, Firefox and OpenRung change only
+        while disconnected; Lantern and V2Ray also apply to a running connection."""
+        clear_layout(self.loc_l)
+        r, items = core.route_of(S), []
+        if r.psiphon:
+            items.append(RegionRow(self.pick_region, self.idle))
+        if r.usesFirefox:
+            items.append(FxCountryRow(self.pick_fx_country, self.idle))
+        if r.family == "openrung" or r.name == "aether_openrung":
+            ui_openrung.location_fields(items.append, self.win, self.put, self.idle)
+        if r.family == "lantern":
+            ui_lantern.location_fields(items.append, self.win, self.put_live, True)
+        if r.family == "v2ray":
+            ui_v2ray.proxy_row(items.append, self.win, self.put_live)
+        for w in items:
+            if isinstance(w, QLabel):   # the section titles of the options panel are not wanted here
+                w.deleteLater()
+            else:
+                self.loc_l.addWidget(w)
+        self.loc_box.setVisible(self.loc_l.count() > 0)
+
+    def put_live(self, **kw):
+        """Like put(), for the choices that may change while connected."""
+        if kw:
+            S.set(**kw)
+            self.win.mark_dirty("settings")
+        self.refresh()
 
     # ---- panel
     def build_panel(self):

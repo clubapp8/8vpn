@@ -10,8 +10,10 @@ core.SETTINGS_FILE = os.path.join(tmp, "settings.json")
 assert core.Settings().aether_ver == "2.5.0"                       # new install
 with open(core.SETTINGS_FILE, "w") as f:
     json.dump({"schema": 7, "language": "en"}, f)
-assert core.Settings().aether_ver == "2.8.8"                       # existing install keeps its core
-assert core.Settings().aether_ver == "2.8.8"                       # and it was saved
+assert core.Settings().aether_ver == "2.5.0"                       # existing install moves to 2.5.0 once
+with open(core.SETTINGS_FILE, "w") as f:
+    json.dump({"schema": 9, "aether_ver": "2.8.8"}, f)
+assert core.Settings().aether_ver == "2.8.8"                       # a later choice of 2.8.8 stays
 with open(core.SETTINGS_FILE, "w") as f:
     json.dump({"schema": 8, "aether_ver": "9"}, f)
 assert core.Settings().aether_ver == "2.5.0"                       # invalid value

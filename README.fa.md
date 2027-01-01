@@ -26,69 +26,56 @@
 
 ## دانلود (نسخه‌ی ۸.۱۱)
 
-⬇️ **[دانلود آخرین نسخه](https://github.com/clubapp8/8vpn/releases/latest)**: همه‌ی فایل‌ها در بخش *Assets* ریلیز هستند.
+روی هر کاشی بزنید تا از آخرین ریلیز دانلود شود.
 
-### 📱 گوشی و تبلت — اندروید ۸ و بالاتر
+**📱 گوشی و تبلت، اندروید ۸ و بالاتر (⭐ ARM64)**
 
-| فایل | برای کدام دستگاه |
-|---|---|
-| `8VPN-arm64-v8a.apk` | ⭐ بیشتر گوشی‌ها و تبلت‌های امروزی (۶۴ بیتی) |
-| `8VPN-armeabi-v7a.apk` | گوشی‌های ۳۲ بیتی |
-| `8VPN-universal.apk` | اگر نوع پردازنده را نمی‌دانید (حجم بیشتر) |
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-universal.apk"><img src="https://img.shields.io/badge/APK-Universal-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-universal.apk"></a>
+</p>
 
-### 📟 گوشی قدیمی — اندروید ۵ تا ۷
+**📟 گوشی قدیمی، اندروید ۵ تا ۷ (⭐ ARMv7)**
 
-| فایل | برای کدام دستگاه |
-|---|---|
-| `8VPN-old-version-armeabi-v7a.apk` | ⭐ بیشتر گوشی‌های قدیمی (۳۲ بیتی) |
-| `8VPN-old-version-arm64-v8a.apk` | گوشی قدیمی ۶۴ بیتی |
-| `8VPN-old-version-universal.apk` | اگر نوع پردازنده را نمی‌دانید |
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-old-version-arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-8BC34A?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-old-version-arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-old-version-armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-8BC34A?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-old-version-armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-old-version-universal.apk"><img src="https://img.shields.io/badge/APK-Universal-8BC34A?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-old-version-universal.apk"></a>
+</p>
 
-### 📺 تلویزیون و TV Box اندرویدی — اندروید ۸ و بالاتر
+**📺 تلویزیون و TV Box: ‏Aether، ‏Psiphon، ‏Tor، ‏Firefox VPN و Lantern (⭐ Universal)**
 
-**نسخه‌ی کامل TV** (Aether، Psiphon، Tor، Firefox VPN و Lantern):
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-FF6F00?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-FF6F00?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_universal.apk"><img src="https://img.shields.io/badge/APK-Universal-FF6F00?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_universal.apk"></a>
+</p>
 
-| فایل | برای کدام دستگاه |
-|---|---|
-| `8vpn_tv_armeabi-v7a.apk` | بسیاری از تلویزیون‌ها و باکس‌ها (۳۲ بیتی) |
-| `8vpn_tv_arm64-v8a.apk` | تلویزیون و باکس ۶۴ بیتی |
-| `8vpn_tv_universal.apk` | ⭐ اگر مطمئن نیستید |
+**📺 نسخه‌ی سبک TV بدون Firefox: ‏Aether، ‏Psiphon و Tor (⭐ Universal)**
 
-**نسخه‌ی سبک TV بدون Firefox** (Aether، Psiphon و Tor):
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_no-firefox_arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-F9A825?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_no-firefox_arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_no-firefox_armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-F9A825?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_no-firefox_armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_no-firefox_universal.apk"><img src="https://img.shields.io/badge/APK-Universal-F9A825?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_no-firefox_universal.apk"></a>
+</p>
 
-| فایل | برای کدام دستگاه |
-|---|---|
-| `8vpn_tv_no-firefox_armeabi-v7a.apk` | تلویزیون و باکس ۳۲ بیتی |
-| `8vpn_tv_no-firefox_arm64-v8a.apk` | تلویزیون و باکس ۶۴ بیتی |
-| `8vpn_tv_no-firefox_universal.apk` | ⭐ اگر مطمئن نیستید |
+**🪟 ویندوز ۶۴ بیتی (⭐ Setup)**
 
-### 🪟 ویندوز ۶۴ بیتی
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Setup.exe"><img src="https://img.shields.io/badge/Windows-Setup-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="8VPN-Setup.exe"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Portable.exe"><img src="https://img.shields.io/badge/Windows-Portable-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="8VPN-Portable.exe"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Windows-x64.zip"><img src="https://img.shields.io/badge/Windows-ZIP-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="8VPN-Windows-x64.zip"></a>
+</p>
 
-| فایل | برای چه کسی |
-|---|---|
-| `8VPN-Setup.exe` | ⭐ نصب معمولی |
-| `8VPN-Portable.exe` | اجرا بدون نصب، تک‌فایل |
-| `8VPN-Windows-x64.zip` | نسخه‌ی پوشه‌ای |
+**🐧 لینوکس x86-64، ‏glibc 2.35+ (⭐ DEB برای دبیان، اوبونتو، مینت)**
 
-### 🐧 لینوکس ۶۴ بیتی (x86-64، ‏glibc 2.35 و بالاتر)
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_8.11_amd64.deb"><img src="https://img.shields.io/badge/Linux-DEB-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="8vpn_8.11_amd64.deb"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Linux-x64.tar.gz"><img src="https://img.shields.io/badge/Linux-tar.gz-333333?style=for-the-badge&logo=linux&logoColor=white" alt="8VPN-Linux-x64.tar.gz"></a>
+</p>
 
-| فایل | برای کدام توزیع |
-|---|---|
-| فایل `.deb` | ⭐ دبیان، اوبونتو، مینت |
-| `8VPN-Linux-x64.tar.gz` | سایر توزیع‌ها |
-
-### کدام نسخه برای من مناسب است؟
-
-- گوشی‌ام جدید است ← `8VPN-arm64-v8a.apk`
-- پیام «برنامه نصب نشد» یا «ناسازگار» می‌بینم ← `8VPN-universal.apk`
-- اندرویدم ۵، ۶ یا ۷ است ← نسخه‌های `old-version`
-- تلویزیون یا TV Box دارم ← `8vpn_tv_universal.apk`
-- تلویزیونم ضعیف یا کم‌حافظه است ← `8vpn_tv_no-firefox_universal.apk`
-- کامپیوتر ویندوزی دارم ← `8VPN-Setup.exe`
-- لینوکس دارم ← فایل `.deb` (اوبونتو/دبیان) یا `tar.gz`
-
-> نسخه‌ی اندروید را از **تنظیمات ← درباره‌ی گوشی** ببینید.
-> همه‌ی نسخه‌های اندروید نام بسته‌ی یکسانی دارند؛ روی هر دستگاه فقط یکی از آن‌ها نصب می‌ماند و نصب دیگری جای قبلی را می‌گیرد.
+همه‌ی نسخه‌های اندروید نام بسته‌ی یکسانی دارند؛ روی هر دستگاه فقط یکی نصب می‌ماند.
 
 ## امکانات
 

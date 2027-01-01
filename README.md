@@ -24,24 +24,54 @@ Jetpack Compose, Material 3, dark by default, English and Persian (RTL).
 
 ## Download (v8.11)
 
-⬇️ **[Download the latest version](https://github.com/clubapp8/8vpn/releases/latest)**: every file is under *Assets*.
+Tap a tile to download it from the latest release.
 
-| Your device | File | Notes |
-|---|---|---|
-| Phone / tablet, Android 8+ | ⭐ `8VPN-arm64-v8a.apk` | Most modern devices |
-| | `8VPN-armeabi-v7a.apk` | 32-bit devices |
-| | `8VPN-universal.apk` | Unknown processor |
-| Old phone, Android 5–7 | ⭐ `8VPN-old-version-armeabi-v7a.apk` | Most old devices |
-| | `8VPN-old-version-arm64-v8a.apk` | 64-bit |
-| | `8VPN-old-version-universal.apk` | Unknown processor |
-| Android TV / TV box, 8+ (Aether, Psiphon, Tor, Firefox VPN, Lantern) | ⭐ `8vpn_tv_universal.apk` | If unsure |
-| | `8vpn_tv_armeabi-v7a.apk` / `8vpn_tv_arm64-v8a.apk` | 32-bit / 64-bit |
-| Android TV lite, no Firefox (Aether, Psiphon, Tor) | ⭐ `8vpn_tv_no-firefox_universal.apk` | Weak or low-storage TVs |
-| | `8vpn_tv_no-firefox_armeabi-v7a.apk` / `..._arm64-v8a.apk` | 32-bit / 64-bit |
-| Windows 64-bit | ⭐ `8VPN-Setup.exe` | Installer |
-| | `8VPN-Portable.exe` / `8VPN-Windows-x64.zip` | No installation / folder |
-| Linux x86-64 (glibc 2.35+) | ⭐ `.deb` | Debian, Ubuntu, Mint |
-| | `8VPN-Linux-x64.tar.gz` | Other distributions |
+**📱 Phone / tablet, Android 8+ (⭐ ARM64)**
+
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-universal.apk"><img src="https://img.shields.io/badge/APK-Universal-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-universal.apk"></a>
+</p>
+
+**📟 Old phone, Android 5–7 (⭐ ARMv7)**
+
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-old-version-arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-8BC34A?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-old-version-arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-old-version-armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-8BC34A?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-old-version-armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-old-version-universal.apk"><img src="https://img.shields.io/badge/APK-Universal-8BC34A?style=for-the-badge&logo=android&logoColor=white" alt="8VPN-old-version-universal.apk"></a>
+</p>
+
+**📺 Android TV / TV box: Aether, Psiphon, Tor, Firefox VPN, Lantern (⭐ Universal)**
+
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-FF6F00?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-FF6F00?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_universal.apk"><img src="https://img.shields.io/badge/APK-Universal-FF6F00?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_universal.apk"></a>
+</p>
+
+**📺 Android TV lite, no Firefox: Aether, Psiphon, Tor (⭐ Universal)**
+
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_no-firefox_arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARM64-F9A825?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_no-firefox_arm64-v8a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_no-firefox_armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7_32--bit-F9A825?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_no-firefox_armeabi-v7a.apk"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_tv_no-firefox_universal.apk"><img src="https://img.shields.io/badge/APK-Universal-F9A825?style=for-the-badge&logo=android&logoColor=white" alt="8vpn_tv_no-firefox_universal.apk"></a>
+</p>
+
+**🪟 Windows 64-bit (⭐ Setup)**
+
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Setup.exe"><img src="https://img.shields.io/badge/Windows-Setup-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="8VPN-Setup.exe"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Portable.exe"><img src="https://img.shields.io/badge/Windows-Portable-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="8VPN-Portable.exe"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Windows-x64.zip"><img src="https://img.shields.io/badge/Windows-ZIP-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="8VPN-Windows-x64.zip"></a>
+</p>
+
+**🐧 Linux x86-64, glibc 2.35+ (⭐ DEB for Debian, Ubuntu, Mint)**
+
+<p>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8vpn_8.11_amd64.deb"><img src="https://img.shields.io/badge/Linux-DEB-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="8vpn_8.11_amd64.deb"></a>
+  <a href="https://github.com/clubapp8/8vpn/releases/latest/download/8VPN-Linux-x64.tar.gz"><img src="https://img.shields.io/badge/Linux-tar.gz-333333?style=for-the-badge&logo=linux&logoColor=white" alt="8VPN-Linux-x64.tar.gz"></a>
+</p>
 
 All Android builds share one package name, so a device keeps only one of them: installing another replaces it.
 

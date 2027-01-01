@@ -12,7 +12,11 @@ from PyQt6.QtWidgets import QApplication, QLabel
 import main
 
 for wf in ("windows", "linux"):
-    with open(os.path.join(ROOT, "..", ".github", "workflows", wf + ".yml"), encoding="utf-8") as f:
+    # CI moves desktop/ to the repository root; in the source tree .github/ is one level above it
+    gh = os.path.join(ROOT, ".github")
+    if not os.path.isdir(gh):
+        gh = os.path.join(ROOT, "..", ".github")
+    with open(os.path.join(gh, "workflows", wf + ".yml"), encoding="utf-8") as f:
         assert re.search(r'FXCORE_VERSION: "([^"]+)"', f.read()).group(1) == core.FXCORE_VERSION, wf
 
 app = QApplication([])
